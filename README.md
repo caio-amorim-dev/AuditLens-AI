@@ -130,6 +130,15 @@ A disponibilidade dos modelos e dos parâmetros pode variar conforme a versão d
 - Documentos muito extensos podem exceder limites de contexto ou de requisição. Nesse caso, será necessário implementar divisão em blocos (chunking) e consolidação.
 - A tabela comparativa é uma comparação simples (seções, itens e evidências), não uma avaliação automática de qualidade jurídica ou de auditoria.
 
+## Deploy gratuito (Streamlit Community Cloud)
+
+O projeto já detecta automaticamente a execução em nuvem (Streamlit Community Cloud, Hugging Face Spaces ou variável `IS_CLOUD_DEPLOY=true`), garantindo **isolamento completo por sessão** (chaves de API manuais e análises salvas nunca são gravadas no disco compartilhado do servidor).
+
+Para publicar gratuitamente:
+1. Acesse [share.streamlit.io](https://share.streamlit.io/) e entre com sua conta do GitHub.
+2. Clique em **New app**, selecione este repositório, a branch (`main`) e o arquivo principal `main.py`.
+3. **(Opcional)** Em **Advanced settings → Secrets**, adicione `GEMINI_API_KEY = "sua_chave"` se quiser fornecer uma chave padrão; caso deixe vazio, cada visitante informa sua própria chave Gemini com segurança na tela **Configurações**.
+
 ## Personalização
 
 Edite `prompt.py` para ajustar as instruções e prioridades e `schemas.py` para mudar o formato da resposta. Os modelos e parâmetros podem ser alterados diretamente pela tela **Configurações** ou ajustados como padrão em `config.py`.

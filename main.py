@@ -58,11 +58,27 @@ _STATUS_FILTER_MAP = {
 }
 
 
+def _is_cloud_environment() -> bool:
+    """Detecta execução em nuvem/servidor compartilhado (Streamlit Cloud, HF Spaces ou flag)."""
+    if os.getenv("IS_CLOUD_DEPLOY", "").strip().lower() in ("1", "true", "yes"):
+        return True
+    if os.getenv("STREAMLIT_SHARING_MODE") or os.getenv("SPACE_ID"):
+        return True
+    return str(BASE_DIR).replace("\\", "/").startswith("/mount/src/")
+
+
 def _load_default_api_key() -> tuple[str, str]:
-    """Lê GEMINI_API_KEY do ambiente ou de um arquivo .env na raiz do projeto."""
+    """Lê GEMINI_API_KEY na ordem: variável de ambiente → st.secrets → arquivo .env local."""
     env_key = os.getenv("GEMINI_API_KEY", "").strip()
     if env_key:
         return env_key, "Ambiente"
+
+    try:
+        secret_key = str(st.secrets.get("GEMINI_API_KEY", "")).strip()
+        if secret_key:
+            return secret_key, "Secrets"
+    except Exception:
+        pass
 
     env_path = BASE_DIR / ".env"
     if not env_path.is_file():
@@ -96,34 +112,48 @@ def _list_local_documents() -> list[Path]:
 
 
 def _save_current_results_to_disk(results: list[dict], source_name: str) -> Path:
-    """Salva ou atualiza a análise atual em resultados/, evitando arquivos duplicados."""
-    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    """Salva ou atualiza a análise atual (na sessão em nuvem; em resultados/ no modo local)."""
     existing_name = st.session_state.get("loaded_from_history")
     if existing_name:
-        target_path = RESULTS_DIR / existing_name
+        filename = existing_name
     else:
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        target_path = RESULTS_DIR / f"{stamp}_{_slugify(source_name)}.json"
-        st.session_state["loaded_from_history"] = target_path.name
+        filename = f"{stamp}_{_slugify(source_name)}.json"
+        st.session_state["loaded_from_history"] = filename
 
     payload = {
         "arquivo_origem": source_name,
         "gerado_em": datetime.now().isoformat(timespec="seconds"),
         "experimentos": results,
     }
-    target_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    json_str = json.dumps(payload, ensure_ascii=False, indent=2)
+
+    if _is_cloud_environment():
+        store: dict = st.session_state.setdefault("cloud_saved_results", {})
+        store[filename] = {
+            "name": filename,
+            "raw_text": json_str,
+            "payload": copy.deepcopy(payload),
+            "modified_str": datetime.now().strftime("%d/%m/%Y %H:%M"),
+            "size_kb": len(json_str.encode("utf-8")) / 1024,
+        }
+        return Path(filename)
+
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    target_path = RESULTS_DIR / filename
+    target_path.write_text(json_str, encoding="utf-8")
     return target_path
 
 
 def _list_saved_results() -> list[Path]:
-    if not RESULTS_DIR.is_dir():
+    if _is_cloud_environment() or not RESULTS_DIR.is_dir():
         return []
     files = [p for p in RESULTS_DIR.iterdir() if p.is_file() and p.suffix.lower() == ".json"]
     return sorted(files, key=lambda p: p.stat().st_mtime, reverse=True)
 
 
 def _load_persisted_settings() -> dict:
-    if not USER_SETTINGS_PATH.is_file():
+    if _is_cloud_environment() or not USER_SETTINGS_PATH.is_file():
         return {}
     try:
         data = json.loads(USER_SETTINGS_PATH.read_text(encoding="utf-8"))
@@ -133,6 +163,8 @@ def _load_persisted_settings() -> dict:
 
 
 def _save_persisted_settings() -> None:
+    if _is_cloud_environment():
+        return
     try:
         USER_SETTINGS_PATH.parent.mkdir(parents=True, exist_ok=True)
         current_key = st.session_state.get("api_key", "").strip()
@@ -155,6 +187,11 @@ def _set_view(view: str) -> None:
     st.query_params["page"] = view
 
 
+def _has_managed_api_key() -> bool:
+    """Retorna True se GEMINI_API_KEY estiver configurada no ambiente/Secrets/.env."""
+    return bool(st.session_state.get("api_default_key", "").strip())
+
+
 def _init_session_state() -> None:
     persisted = _load_persisted_settings()
 
@@ -168,8 +205,11 @@ def _init_session_state() -> None:
         default_key, default_origin = _load_default_api_key()
         st.session_state["api_default_key"] = default_key
         st.session_state["api_default_origin"] = default_origin
-        saved_api_key = (persisted.get("api_key") or "").strip()
-        st.session_state["api_key"] = saved_api_key if saved_api_key else default_key
+        if default_key:
+            st.session_state["api_key"] = default_key
+        else:
+            saved_api_key = (persisted.get("api_key") or "").strip()
+            st.session_state["api_key"] = saved_api_key
     if "experiments_config" not in st.session_state:
         saved_exps = persisted.get("experiments_config")
         if isinstance(saved_exps, list) and saved_exps and all(isinstance(e, dict) and "model" in e for e in saved_exps):
@@ -268,9 +308,9 @@ def _render_sidebar() -> None:
 
 
 @st.dialog("Confirmar exclusão")
-def _confirm_delete_saved_analysis(file_path: Path, display_name: str) -> None:
+def _confirm_delete_saved_analysis(file_path: Path | None, file_name: str, display_name: str) -> None:
     st.markdown(f"Tem certeza que deseja excluir **{display_name}**?")
-    st.caption(f"Arquivo: `{file_path.name}` · Esta ação não pode ser desfeita.")
+    st.caption(f"Arquivo: `{file_name}` · Esta ação não pode ser desfeita.")
     col_cancel, col_confirm = st.columns(2)
     with col_cancel:
         if st.button("Cancelar", width="stretch", type="secondary", key="confirm_del_cancel"):
@@ -284,22 +324,31 @@ def _confirm_delete_saved_analysis(file_path: Path, display_name: str) -> None:
             key="confirm_del_ok",
         ):
             try:
-                file_path.unlink(missing_ok=True)
-                if st.session_state.get("loaded_from_history") == file_path.name:
+                if _is_cloud_environment():
+                    st.session_state.get("cloud_saved_results", {}).pop(file_name, None)
+                elif file_path is not None:
+                    file_path.unlink(missing_ok=True)
+                if st.session_state.get("loaded_from_history") == file_name:
                     st.session_state.pop("loaded_from_history", None)
-                st.toast(f"Análise removida: {file_path.name}", icon=":material/delete:")
+                st.session_state["pending_toast"] = (f"Análise removida: {file_name}", ":material/delete:")
                 st.rerun()
             except Exception as exc:
                 st.error(f"Não foi possível excluir: {exc}")
 
 
 def _render_history_view() -> None:
+    is_cloud = _is_cloud_environment()
     hdr_col, btn_col = st.columns([4, 1.2], vertical_alignment="bottom")
     with hdr_col:
+        subtitle = (
+            "Análises salvas nesta sessão (isoladas por usuário). Baixe o JSON ou importe um arquivo anterior abaixo."
+            if is_cloud
+            else "Reabra análises salvas na pasta resultados/ para consulta, comparação e exportação sem chamar a API novamente."
+        )
         render_page_header(
             breadcrumb="Workspace / Histórico",
             title="Análises Salvas",
-            subtitle="Reabra análises salvas na pasta resultados/ para consulta, comparação e exportação sem chamar a API novamente.",
+            subtitle=subtitle,
         )
     with btn_col:
         if st.button(
@@ -312,14 +361,79 @@ def _render_history_view() -> None:
             _set_view("analysis")
             st.rerun()
 
-    saved_files = _list_saved_results()
-    if not saved_files:
+    with st.expander("Importar análise salva (.json)", expanded=False):
+        imported_file = st.file_uploader(
+            "Selecione um arquivo JSON exportado anteriormente",
+            type=["json"],
+            key="import_saved_json_uploader",
+            label_visibility="collapsed",
+        )
+        if imported_file is not None:
+            try:
+                imp_text = imported_file.getvalue().decode("utf-8")
+                imp_payload = json.loads(imp_text)
+                if not isinstance(imp_payload, dict) or not isinstance(imp_payload.get("experimentos"), list):
+                    raise ValueError("Arquivo JSON não possui a estrutura esperada ('experimentos').")
+                if st.button("Abrir JSON importado no painel", icon=":material/open_in_new:", type="primary"):
+                    st.session_state["results"] = imp_payload["experimentos"]
+                    st.session_state["source_name"] = imp_payload.get("arquivo_origem") or imported_file.name
+                    st.session_state["loaded_from_history"] = imported_file.name
+                    st.session_state["run_id"] += 1
+                    st.session_state["show_input_panel"] = False
+                    _set_view("analysis")
+                    st.session_state["pending_toast"] = (
+                        f"Análise importada: {imported_file.name}",
+                        ":material/folder_open:",
+                    )
+                    st.rerun()
+            except Exception as exc:
+                st.error(f"Não foi possível ler o JSON: {exc}")
+
+    entries: list[dict] = []
+    if is_cloud:
+        cloud_store: dict = st.session_state.get("cloud_saved_results") or {}
+        for item in reversed(list(cloud_store.values())):
+            entries.append(
+                {
+                    "file_path": None,
+                    "name": item["name"],
+                    "raw_text": item["raw_text"],
+                    "payload": item["payload"],
+                    "parse_error": None,
+                    "modified_str": item["modified_str"],
+                    "size_kb": item["size_kb"],
+                }
+            )
+    else:
+        for file_path in _list_saved_results():
+            raw_text = ""
+            payload = None
+            parse_error = None
+            try:
+                raw_text = file_path.read_text(encoding="utf-8")
+                payload = json.loads(raw_text)
+            except Exception as exc:
+                parse_error = str(exc)
+            stat = file_path.stat()
+            entries.append(
+                {
+                    "file_path": file_path,
+                    "name": file_path.name,
+                    "raw_text": raw_text,
+                    "payload": payload,
+                    "parse_error": parse_error,
+                    "modified_str": datetime.fromtimestamp(stat.st_mtime).strftime("%d/%m/%Y %H:%M"),
+                    "size_kb": stat.st_size / 1024,
+                }
+            )
+
+    if not entries:
         st.markdown(
             """
             <div class="empty-state">
                 <div class="empty-state-title">Nenhuma análise salva encontrada</div>
                 <p class="empty-state-sub">
-                    Após executar uma análise na página inicial, clique em <strong>Salvar</strong> para arquivá-la aqui.
+                    Após executar uma análise na página inicial, clique em <strong>Salvar</strong> para arquivá-la aqui ou importe um JSON acima.
                 </p>
             </div>
             """,
@@ -327,35 +441,31 @@ def _render_history_view() -> None:
         )
         return
 
-    st.caption(f"{len(saved_files)} arquivo(s) encontrado(s) em `resultados/`")
+    location_label = "nesta sessão" if is_cloud else "em `resultados/`"
+    st.caption(f"{len(entries)} análise(s) salva(s) {location_label}")
 
-    for idx, file_path in enumerate(saved_files):
-        raw_text = ""
-        payload = None
-        parse_error = None
-        try:
-            raw_text = file_path.read_text(encoding="utf-8")
-            payload = json.loads(raw_text)
-        except Exception as exc:
-            parse_error = str(exc)
-
-        stat = file_path.stat()
-        modified_str = datetime.fromtimestamp(stat.st_mtime).strftime("%d/%m/%Y %H:%M")
-        size_kb = stat.st_size / 1024
+    for idx, entry in enumerate(entries):
+        file_path = entry["file_path"]
+        file_name = entry["name"]
+        raw_text = entry["raw_text"]
+        payload = entry["payload"]
+        parse_error = entry["parse_error"]
+        modified_str = entry["modified_str"]
+        size_kb = entry["size_kb"]
 
         with st.container(border=True, key=f"card_hist_{idx}"):
             info_col, act1, act2, act3 = st.columns([3.2, 1, 1, 0.75], vertical_alignment="center")
             with info_col:
                 if payload and isinstance(payload, dict):
-                    doc_name = payload.get("arquivo_origem") or file_path.name
+                    doc_name = payload.get("arquivo_origem") or file_name
                     exps = payload.get("experimentos") or []
                     ok_exps = sum(1 for r in exps if isinstance(r, dict) and not r.get("error") and r.get("data"))
                     st.markdown(f"**{doc_name}**")
                     st.caption(
-                        f"`{file_path.name}` · {modified_str} · {ok_exps}/{len(exps)} experimento(s) concluído(s) · {size_kb:.1f} KB"
+                        f"`{file_name}` · {modified_str} · {ok_exps}/{len(exps)} experimento(s) concluído(s) · {size_kb:.1f} KB"
                     )
                 else:
-                    st.markdown(f"**{file_path.name}**")
+                    st.markdown(f"**{file_name}**")
                     st.caption(f"Arquivo inválido: {parse_error or 'estrutura JSON inesperada'}")
 
             with act1:
@@ -368,13 +478,13 @@ def _render_history_view() -> None:
                     key=f"hist_open_{idx}",
                     disabled=not valid_list,
                 ):
-                    st.session_state["results"] = payload["experimentos"]
-                    st.session_state["source_name"] = payload.get("arquivo_origem") or file_path.name
-                    st.session_state["loaded_from_history"] = file_path.name
+                    st.session_state["results"] = copy.deepcopy(payload["experimentos"])
+                    st.session_state["source_name"] = payload.get("arquivo_origem") or file_name
+                    st.session_state["loaded_from_history"] = file_name
                     st.session_state["run_id"] += 1
                     st.session_state["show_input_panel"] = False
                     _set_view("analysis")
-                    st.toast(f"Análise carregada: {file_path.name}", icon=":material/folder_open:")
+                    st.session_state["pending_toast"] = (f"Análise carregada: {file_name}", ":material/folder_open:")
                     st.rerun()
 
             with act2:
@@ -382,7 +492,7 @@ def _render_history_view() -> None:
                     "Baixar JSON",
                     icon=":material/download:",
                     data=raw_text or "{}",
-                    file_name=file_path.name,
+                    file_name=file_name,
                     mime="application/json",
                     width="stretch",
                     key=f"hist_dl_{idx}",
@@ -398,11 +508,11 @@ def _render_history_view() -> None:
                     key=f"hist_del_{idx}",
                 ):
                     display_label = (
-                        (payload.get("arquivo_origem") or file_path.name)
+                        (payload.get("arquivo_origem") or file_name)
                         if isinstance(payload, dict)
-                        else file_path.name
+                        else file_name
                     )
-                    _confirm_delete_saved_analysis(file_path, display_label)
+                    _confirm_delete_saved_analysis(file_path, file_name, display_label)
 
 
 def _render_settings_view() -> None:
@@ -424,98 +534,114 @@ def _render_settings_view() -> None:
             _set_view("analysis")
             st.rerun()
 
-    # --- Bloco 1: Acesso à API ---
-    with st.container(border=True, key="card_settings_api"):
-        api_top_left, api_top_right = st.columns([3, 1.4], vertical_alignment="center")
-        with api_top_left:
-            st.markdown(
-                """
-                <div class="section-eyebrow">Credenciais</div>
-                <div class="section-heading">Acesso à API Google Gemini</div>
-                <div class="section-desc">
-                    A chave é utilizada apenas durante esta sessão local. Se existir um arquivo <code>.env</code> com
-                    <code>GEMINI_API_KEY</code> na raiz do projeto, ela é carregada automaticamente.
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
-        with api_top_right:
-            api_status_slot = st.empty()
-
-        with st.form("settings_api_key_form", border=False):
-            inp_col, save_col = st.columns([3.6, 1], vertical_alignment="bottom")
-            with inp_col:
-                typed_key = st.text_input(
-                    "Google Gemini API Key",
-                    value=st.session_state.get("api_key", ""),
-                    type="password",
-                    placeholder="AIza...",
-                    key="settings_api_key_input",
-                    help="Crie ou gerencie sua chave no Google AI Studio.",
+    # --- Bloco 1: Acesso à API (oculto por completo quando GEMINI_API_KEY já vem do ambiente/Secrets/.env) ---
+    if not _has_managed_api_key():
+        with st.container(border=True, key="card_settings_api"):
+            api_top_left, api_top_right = st.columns([3, 1.4], vertical_alignment="center")
+            with api_top_left:
+                api_desc = (
+                    "Cada usuário informa sua própria chave Gemini — ela fica isolada apenas na sua sessão do navegador e nunca é gravada no servidor."
+                    if _is_cloud_environment()
+                    else "A chave é utilizada localmente. Se existir <code>GEMINI_API_KEY</code> no ambiente, em <code>st.secrets</code> ou no arquivo <code>.env</code>, ela é carregada automaticamente."
                 )
-            with save_col:
-                submitted_key = st.form_submit_button(
-                    "Confirmar chave",
-                    icon=":material/check:",
-                    type="primary",
-                    width="stretch",
+                st.markdown(
+                    f"""
+                    <div class="section-eyebrow">Credenciais</div>
+                    <div class="section-heading">Acesso à API Google Gemini</div>
+                    <div class="section-desc">{api_desc}</div>
+                    """,
+                    unsafe_allow_html=True,
                 )
+            with api_top_right:
+                api_status_slot = st.empty()
 
-        if submitted_key:
-            cleaned_key = typed_key.strip()
-            st.session_state["api_key"] = cleaned_key
-            _save_persisted_settings()
-            if cleaned_key:
-                st.toast("Chave API salva e confirmada com sucesso.", icon=":material/check_circle:")
+            with st.form("settings_api_key_form", border=False):
+                inp_col, save_col = st.columns([3.6, 1], vertical_alignment="bottom")
+                with inp_col:
+                    typed_key = st.text_input(
+                        "Google Gemini API Key",
+                        value=st.session_state.get("api_key", ""),
+                        type="password",
+                        placeholder="AIza...",
+                        key="settings_api_key_input",
+                        help="Crie ou gerencie sua chave no Google AI Studio.",
+                    )
+                with save_col:
+                    submitted_key = st.form_submit_button(
+                        "Confirmar chave",
+                        icon=":material/check:",
+                        type="primary",
+                        width="stretch",
+                    )
+
+            if submitted_key:
+                cleaned_key = typed_key.strip()
+                st.session_state["api_key"] = cleaned_key
+                _save_persisted_settings()
+                if cleaned_key:
+                    st.toast("Chave API salva e confirmada com sucesso.", icon=":material/check_circle:")
+                else:
+                    st.toast("Chave API removida.", icon=":material/info:")
+
+            current_key = st.session_state.get("api_key", "").strip()
+            origin = _get_api_origin()
+            if current_key:
+                api_status_slot.markdown(
+                    f'<div style="text-align:right;"><span class="status-chip status-chip-ok">● Conectada ({html.escape(origin)})</span></div>',
+                    unsafe_allow_html=True,
+                )
             else:
-                st.toast("Chave API removida.", icon=":material/info:")
+                api_status_slot.markdown(
+                    '<div style="text-align:right;"><span class="status-chip status-chip-warn">● Chave pendente</span></div>',
+                    unsafe_allow_html=True,
+                )
 
-        current_key = st.session_state.get("api_key", "").strip()
-        origin = _get_api_origin()
-        if current_key:
-            api_status_slot.markdown(
-                f'<div style="text-align:right;"><span class="status-chip status-chip-ok">● Conectada ({html.escape(origin)})</span></div>',
-                unsafe_allow_html=True,
-            )
-        else:
-            api_status_slot.markdown(
-                '<div style="text-align:right;"><span class="status-chip status-chip-warn">● Chave pendente</span></div>',
-                unsafe_allow_html=True,
-            )
-
-    st.markdown("<div style='height:0.65rem'></div>", unsafe_allow_html=True)
+        st.markdown("<div style='height:0.65rem'></div>", unsafe_allow_html=True)
 
     # --- Bloco 2: Aparência ---
     with st.container(border=True, key="card_settings_appearance"):
-        app_left, app_right = st.columns([3, 1.4], vertical_alignment="center")
-        with app_left:
+        if _is_cloud_environment():
             st.markdown(
                 """
                 <div class="section-eyebrow">Interface</div>
                 <div class="section-heading">Aparência</div>
                 <div class="section-desc">
-                    Alterne entre o tema claro e o tema escuro para maior conforto visual durante a análise.
+                    No ambiente web compartilhado, cada usuário pode escolher o tema de forma isolada pelo menu
+                    <strong>⋮ → Settings → Theme</strong> no canto superior direito (salvo apenas no seu navegador).
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
-        with app_right:
-            with st.container(key="theme_toggle_right"):
-                theme_options = ["Modo Claro", "Modo Escuro"]
-                current_label = "Modo Escuro" if st.session_state.get("theme_mode") == "dark" else "Modo Claro"
-                chosen_theme = st.segmented_control(
-                    "Tema da interface",
-                    options=theme_options,
-                    default=current_label,
-                    key="settings_theme_selector",
-                    label_visibility="collapsed",
+        else:
+            app_left, app_right = st.columns([3, 1.4], vertical_alignment="center")
+            with app_left:
+                st.markdown(
+                    """
+                    <div class="section-eyebrow">Interface</div>
+                    <div class="section-heading">Aparência</div>
+                    <div class="section-desc">
+                        Alterne entre o tema claro e o tema escuro para maior conforto visual durante a análise.
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
                 )
-                new_mode = "dark" if chosen_theme == "Modo Escuro" else "light"
-                if chosen_theme and new_mode != st.session_state.get("theme_mode"):
-                    st.session_state["theme_mode"] = new_mode
-                    _save_persisted_settings()
-                    apply_native_theme(new_mode)
-                    st.rerun()
+            with app_right:
+                with st.container(key="theme_toggle_right"):
+                    theme_options = ["Modo Claro", "Modo Escuro"]
+                    current_label = "Modo Escuro" if st.session_state.get("theme_mode") == "dark" else "Modo Claro"
+                    chosen_theme = st.segmented_control(
+                        "Tema da interface",
+                        options=theme_options,
+                        default=current_label,
+                        key="settings_theme_selector",
+                        label_visibility="collapsed",
+                    )
+                    new_mode = "dark" if chosen_theme == "Modo Escuro" else "light"
+                    if chosen_theme and new_mode != st.session_state.get("theme_mode"):
+                        st.session_state["theme_mode"] = new_mode
+                        _save_persisted_settings()
+                        apply_native_theme(new_mode)
+                        st.rerun()
 
     st.markdown("<div style='height:0.65rem'></div>", unsafe_allow_html=True)
 
@@ -644,7 +770,12 @@ def _render_document_input() -> tuple[str, str | None]:
             unsafe_allow_html=True,
         )
 
-        source_options = ["Enviar arquivo", "Colar texto", "Pasta documentos/"]
+        local_docs_available = bool(_list_local_documents())
+        source_options = (
+            ["Enviar arquivo", "Colar texto"]
+            if (_is_cloud_environment() and not local_docs_available)
+            else ["Enviar arquivo", "Colar texto", "Pasta documentos/"]
+        )
         source = st.segmented_control(
             "Origem do documento",
             options=source_options,
@@ -784,8 +915,9 @@ def _render_active_config_card(api_key: str, experiments_cfg: list[dict]) -> Non
             st.markdown("".join(rows_html), unsafe_allow_html=True)
 
         st.markdown("<div style='height:0.65rem'></div>", unsafe_allow_html=True)
+        edit_btn_label = "Editar modelos" if _has_managed_api_key() else "Editar modelos e API"
         if st.button(
-            "Editar modelos e API",
+            edit_btn_label,
             icon=":material/tune:",
             width="stretch",
             type="secondary",
@@ -1800,8 +1932,8 @@ def run_app() -> None:
         initial_sidebar_state="expanded",
     )
     _init_session_state()
-    theme_mode = st.session_state.get("theme_mode", "light")
-    if apply_native_theme(theme_mode):
+    theme_mode = "light" if _is_cloud_environment() else st.session_state.get("theme_mode", "light")
+    if not _is_cloud_environment() and apply_native_theme(theme_mode):
         # O tema nativo só chega ao navegador na próxima execução do script.
         st.rerun()
     inject_saas_styles(theme_mode=theme_mode)
