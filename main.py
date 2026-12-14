@@ -1181,7 +1181,7 @@ def _render_results_dashboard(results: list[dict], source_name: str, run_id: int
     }
     output_json_str = json.dumps(output_payload, ensure_ascii=False, indent=2)
 
-    hdr_left, hdr_right1, hdr_right2 = st.columns([3, 1.15, 1.15], vertical_alignment="bottom")
+    hdr_left, hdr_actions = st.columns([1.8, 1], gap="large", vertical_alignment="bottom")
     with hdr_left:
         history_tag = st.session_state.get("loaded_from_history")
         history_badge = (
@@ -1198,22 +1198,24 @@ def _render_results_dashboard(results: list[dict], source_name: str, run_id: int
             """,
             unsafe_allow_html=True,
         )
-    with hdr_right1:
-        if st.button("Salvar", icon=":material/save:", width="stretch", type="secondary"):
-            RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-            stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            target_path = RESULTS_DIR / f"{stamp}_{_slugify(source_name)}.json"
-            target_path.write_text(output_json_str, encoding="utf-8")
-            st.toast(f"Salvo em resultados/{target_path.name}", icon=":material/save:")
-    with hdr_right2:
-        st.download_button(
-            "Baixar JSON",
-            icon=":material/download:",
-            data=output_json_str,
-            file_name=f"resultados_{_slugify(source_name)}.json",
-            mime="application/json",
-            width="stretch",
-        )
+    with hdr_actions:
+        act_save, act_dl = st.columns(2, gap="small")
+        with act_save:
+            if st.button("Salvar", icon=":material/save:", width="stretch", type="secondary"):
+                RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+                stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+                target_path = RESULTS_DIR / f"{stamp}_{_slugify(source_name)}.json"
+                target_path.write_text(output_json_str, encoding="utf-8")
+                st.toast(f"Salvo em resultados/{target_path.name}", icon=":material/save:")
+        with act_dl:
+            st.download_button(
+                "Baixar JSON",
+                icon=":material/download:",
+                data=output_json_str,
+                file_name=f"resultados_{_slugify(source_name)}.json",
+                mime="application/json",
+                width="stretch",
+            )
 
     total_exps = len(results)
     ok_results = [r for r in results if not r.get("error") and r.get("data")]
