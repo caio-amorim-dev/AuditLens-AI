@@ -1184,17 +1184,11 @@ def _render_results_dashboard(results: list[dict], source_name: str, run_id: int
 
     hdr_left, hdr_actions = st.columns([1.8, 1], gap="large", vertical_alignment="bottom")
     with hdr_left:
-        history_tag = st.session_state.get("loaded_from_history")
-        history_badge = (
-            f'<span class="status-chip status-chip-info" style="margin-left:0.45rem;">{html.escape(history_tag)}</span>'
-            if history_tag
-            else ""
-        )
         st.markdown(
             f"""
             <div class="section-eyebrow">Painel Analítico</div>
-            <div class="section-heading" style="display:flex; align-items:center; flex-wrap:wrap;">
-                Resultados da Análise — {html.escape(source_name or "Documento")} {history_badge}
+            <div class="section-heading">
+                Resultados da Análise — {html.escape(source_name or "Documento")}
             </div>
             """,
             unsafe_allow_html=True,
