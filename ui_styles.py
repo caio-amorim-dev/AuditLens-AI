@@ -423,11 +423,12 @@ section[data-testid="stFileUploaderDropzone"]:hover {
 DARK_CSS = """
 <style>
 :root {
-    --bg: #0B1120;
+    --bg: #080E1A;
     --surface: #111827;
+    --surface-sidebar: #0C1524;
     --surface-subtle: #1E293B;
-    --border: #1F2937;
-    --border-strong: #334155;
+    --border: #334155;
+    --border-strong: #475569;
     --text: #F8FAFC;
     --text-secondary: #CBD5E1;
     --muted: #94A3B8;
@@ -447,8 +448,9 @@ DARK_CSS = """
     color: var(--text) !important;
 }
 
+/* Sidebar matches exact dark logo background (#0C1524) */
 section[data-testid="stSidebar"] {
-    background-color: var(--surface) !important;
+    background-color: var(--surface-sidebar) !important;
     border-right: 1px solid var(--border) !important;
 }
 
@@ -456,22 +458,83 @@ section[data-testid="stSidebar"] * {
     color: var(--text);
 }
 
-.stApp p, .stApp li, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp h5, .stApp h6,
+/* Typography (avoid overriding buttons/badges/segmented controls) */
+.stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp h5, .stApp h6,
 [data-testid="stMarkdownContainer"] p,
 [data-testid="stMarkdownContainer"] li,
-[data-testid="stCaptionContainer"] {
+[data-testid="stWidgetLabel"] p,
+[data-testid="stWidgetLabel"] label {
     color: var(--text) !important;
 }
 
+[data-testid="stCaptionContainer"],
 [data-testid="stCaptionContainer"] p {
     color: var(--muted) !important;
 }
 
+/* Cards, Metrics, Expanders, Dividers — crisp visible borders */
 div[data-testid="stVerticalBlockBorderWrapper"],
 div[data-testid="stMetric"],
 details[data-testid="stExpander"] {
     background-color: var(--surface) !important;
+    border: 1px solid var(--border) !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35) !important;
+}
+
+details[data-testid="stExpander"] summary,
+details[data-testid="stExpander"] summary * {
+    color: var(--text) !important;
+}
+
+hr, .page-header {
     border-color: var(--border) !important;
+}
+
+/* Segmented controls & Pills (st.segmented_control / st.pills) */
+div[data-testid="stButtonGroup"],
+div[data-baseweb="button-group"] {
+    background-color: var(--surface-subtle) !important;
+    border: 1px solid var(--border-strong) !important;
+    border-radius: 8px !important;
+}
+
+div[data-testid="stButtonGroup"] button,
+div[data-baseweb="button-group"] button {
+    background-color: var(--surface-subtle) !important;
+    color: var(--text-secondary) !important;
+    border-color: var(--border) !important;
+}
+
+div[data-testid="stButtonGroup"] button *,
+div[data-baseweb="button-group"] button * {
+    color: var(--text-secondary) !important;
+}
+
+div[data-testid="stButtonGroup"] button:hover,
+div[data-baseweb="button-group"] button:hover {
+    background-color: #293548 !important;
+    color: #FFFFFF !important;
+}
+
+div[data-testid="stButtonGroup"] button:hover *,
+div[data-baseweb="button-group"] button:hover * {
+    color: #FFFFFF !important;
+}
+
+div[data-testid="stButtonGroup"] button[aria-pressed="true"],
+div[data-testid="stButtonGroup"] button[kind="segmented_controlActive"],
+div[data-testid="stButtonGroup"] button[kind="pillsActive"],
+div[data-baseweb="button-group"] button[aria-pressed="true"] {
+    background-color: #1D4ED8 !important;
+    color: #FFFFFF !important;
+    border-color: #3B82F6 !important;
+}
+
+div[data-testid="stButtonGroup"] button[aria-pressed="true"] *,
+div[data-testid="stButtonGroup"] button[kind="segmented_controlActive"] *,
+div[data-testid="stButtonGroup"] button[kind="pillsActive"] *,
+div[data-baseweb="button-group"] button[aria-pressed="true"] * {
+    color: #FFFFFF !important;
 }
 
 /* Inputs, textareas & selectboxes */
@@ -484,22 +547,117 @@ div[data-baseweb="select"] > div {
     border-color: var(--border-strong) !important;
 }
 
-/* Secondary buttons */
+input::placeholder, textarea::placeholder {
+    color: var(--muted) !important;
+    opacity: 1 !important;
+}
+
+div[data-baseweb="select"] span,
+div[data-baseweb="select"] div,
+div[data-baseweb="select"] svg {
+    color: var(--text) !important;
+    fill: var(--text-secondary) !important;
+}
+
+/* Dropdown menus & Popovers */
+div[data-baseweb="popover"] > div,
+div[data-testid="stPopoverBody"],
+ul[data-baseweb="menu"],
+ul[role="listbox"] {
+    background-color: var(--surface-subtle) !important;
+    color: var(--text) !important;
+    border: 1px solid var(--border-strong) !important;
+}
+
+li[data-baseweb="menu-item"],
+li[role="option"] {
+    background-color: transparent !important;
+    color: var(--text) !important;
+}
+
+li[data-baseweb="menu-item"]:hover,
+li[role="option"]:hover,
+li[role="option"][aria-selected="true"] {
+    background-color: #293548 !important;
+    color: #FFFFFF !important;
+}
+
+/* Buttons */
+button[data-testid="stBaseButton-primary"] {
+    background-color: #1D4ED8 !important;
+    border-color: #3B82F6 !important;
+    color: #FFFFFF !important;
+}
+button[data-testid="stBaseButton-primary"] * {
+    color: #FFFFFF !important;
+}
+button[data-testid="stBaseButton-primary"]:disabled {
+    background-color: #1E293B !important;
+    border-color: var(--border) !important;
+    color: var(--muted) !important;
+    opacity: 0.75 !important;
+}
+button[data-testid="stBaseButton-primary"]:disabled * {
+    color: var(--muted) !important;
+}
+
 button[data-testid="stBaseButton-secondary"] {
     background-color: var(--surface-subtle) !important;
     color: var(--text) !important;
-    border-color: var(--border-strong) !important;
+    border: 1px solid var(--border-strong) !important;
+}
+button[data-testid="stBaseButton-secondary"] * {
+    color: var(--text) !important;
 }
 button[data-testid="stBaseButton-secondary"]:hover:not(:disabled) {
     background-color: #293548 !important;
-    border-color: #475569 !important;
+    border-color: #64748B !important;
+}
+
+/* Tabs */
+button[data-baseweb="tab"] {
+    color: var(--muted) !important;
+}
+button[data-baseweb="tab"][aria-selected="true"] {
+    color: var(--text) !important;
 }
 
 /* File uploader */
 section[data-testid="stFileUploaderDropzone"] {
     background-color: var(--surface-subtle) !important;
-    border-color: var(--border-strong) !important;
+    border: 1.5px dashed var(--border-strong) !important;
     color: var(--text) !important;
+}
+section[data-testid="stFileUploaderDropzone"]:hover {
+    background-color: #253349 !important;
+    border-color: var(--primary) !important;
+}
+section[data-testid="stFileUploaderDropzone"] span,
+section[data-testid="stFileUploaderDropzone"] div,
+div[data-testid="stFileUploaderDropzoneInstructions"] span {
+    color: var(--text-secondary) !important;
+}
+section[data-testid="stFileUploaderDropzone"] small,
+div[data-testid="stFileUploaderDropzoneInstructions"] small {
+    color: var(--muted) !important;
+}
+div[data-testid="stFileUploaderFile"] * {
+    color: var(--text) !important;
+}
+
+/* Progress bar & Status */
+div[data-testid="stProgress"] p,
+div[data-testid="stStatusWidget"] * {
+    color: var(--text) !important;
+}
+
+/* Alerts & Dataframes */
+div[data-testid="stAlert"] {
+    border: 1px solid var(--border-strong) !important;
+}
+div[data-testid="stDataFrame"] {
+    border: 1px solid var(--border) !important;
+    border-radius: 8px;
 }
 
 /* Code blocks */
@@ -522,11 +680,11 @@ pre, code, div[data-testid="stCode"] {
 .status-chip-info { border-color: rgba(96, 165, 250, 0.35) !important; }
 .status-chip-neutral { background: var(--surface-subtle) !important; color: var(--text-secondary) !important; border-color: var(--border-strong) !important; }
 
-/* Keep dark logo blended on dark sidebar */
+/* Dark logo blends seamlessly with dark sidebar (#0C1524) */
 .sidebar-logo-wrap {
     background: #0C1524;
     border-radius: 10px;
-    padding: 0.55rem 0.75rem;
+    padding: 0.4rem 0.6rem;
 }
 </style>
 """
