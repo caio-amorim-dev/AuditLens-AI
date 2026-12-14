@@ -130,15 +130,29 @@ A disponibilidade dos modelos e dos parâmetros pode variar conforme a versão d
 - Documentos muito extensos podem exceder limites de contexto ou de requisição. Nesse caso, será necessário implementar divisão em blocos (chunking) e consolidação.
 - A tabela comparativa é uma comparação simples (seções, itens e evidências), não uma avaliação automática de qualidade jurídica ou de auditoria.
 
-## Deploy gratuito (Streamlit Community Cloud)
+## Deploy e Releases (Streamlit Community Cloud)
 
-O projeto já detecta automaticamente a execução em nuvem (Streamlit Community Cloud, Hugging Face Spaces ou variável `IS_CLOUD_DEPLOY=true`), garantindo **isolamento completo por sessão** (chaves de API manuais e análises salvas nunca são gravadas no disco compartilhado do servidor).
+- **App publicado:** [auditlens-ai-app.streamlit.app](https://auditlens-ai-app.streamlit.app/)
+- O projeto detecta automaticamente a execução em nuvem (Streamlit Community Cloud, Hugging Face Spaces ou `IS_CLOUD_DEPLOY=true`), garantindo **isolamento completo por sessão** (chaves de API manuais e análises salvas nunca são gravadas no disco compartilhado do servidor).
+- Quando `GEMINI_API_KEY` está configurada no ambiente/Secrets, o campo de chave de API é **ocultado por completo** na interface. Se estiver vazia, cada visitante pode informar a própria chave com segurança na tela **Configurações**.
 
-Para publicar gratuitamente:
-1. Acesse [share.streamlit.io](https://share.streamlit.io/) e entre com sua conta do GitHub.
-2. Clique em **New app**, selecione este repositório, a branch (`main`) e o arquivo principal `main.py`.
-3. **(Opcional)** Em **Advanced settings → Secrets**, adicione `GEMINI_API_KEY = "sua_chave"` se quiser fornecer uma chave padrão; caso deixe vazio, cada visitante informa sua própria chave Gemini com segurança na tela **Configurações**.
+### Como funciona o deploy por tag
+O app em produção acompanha a branch **`production`**, atualizada automaticamente pelo workflow [.github/workflows/release.yml](.github/workflows/release.yml) sempre que uma tag `v*` é publicada:
+
+1. Faça o merge das alterações na `main`.
+2. Crie uma nova release pela interface do GitHub (**Releases → Draft a new release → Create new tag `v1.0.1` on publish**) ou pelo terminal:
+   ```powershell
+   git checkout main
+   git pull origin main
+   git tag -a v1.0.1 -m "Descrição da versão"
+   git push origin v1.0.1
+   ```
+3. O GitHub Actions valida a sintaxe, atualiza a branch `production`, cria a Release (caso ainda não exista) e o Streamlit Cloud publica automaticamente a nova versão.
 
 ## Personalização
 
-Edite `prompt.py` para ajustar as instruções e prioridades e `schemas.py` para mudar o formato da resposta. Os modelos e parâmetros podem ser alterados diretamente pela tela **Configurações** ou ajustados como padrão em `config.py`.
+Edite `prompt.py` para ajustar as instruções e prioridades e `schemas.py` para mudar o formato da resposta. Os modelos e parâmetros podem ser alterados diretamente pela tela **Configurações** ou ajustados como padrão em `config.py`. Para regras de arquitetura e contribuição, consulte [AGENTS.md](AGENTS.md).
+
+## Licença
+
+Distribuído sob a licença **MIT**. Veja [LICENSE](LICENSE) para mais detalhes.
