@@ -6,4 +6,5 @@ resultados/*
 !resultados/.gitkeep
 documentos/*
 !documentos/.gitkeep
-.streamlit/
+.streamlit/secrets.toml
+.streamlit/user_settings.json
