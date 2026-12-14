@@ -187,6 +187,11 @@ def _set_view(view: str) -> None:
     st.query_params["page"] = view
 
 
+def _has_managed_api_key() -> bool:
+    """Retorna True se GEMINI_API_KEY estiver configurada no ambiente/Secrets/.env."""
+    return bool(st.session_state.get("api_default_key", "").strip())
+
+
 def _init_session_state() -> None:
     persisted = _load_persisted_settings()
 
@@ -200,8 +205,11 @@ def _init_session_state() -> None:
         default_key, default_origin = _load_default_api_key()
         st.session_state["api_default_key"] = default_key
         st.session_state["api_default_origin"] = default_origin
-        saved_api_key = (persisted.get("api_key") or "").strip()
-        st.session_state["api_key"] = saved_api_key if saved_api_key else default_key
+        if default_key:
+            st.session_state["api_key"] = default_key
+        else:
+            saved_api_key = (persisted.get("api_key") or "").strip()
+            st.session_state["api_key"] = saved_api_key
     if "experiments_config" not in st.session_state:
         saved_exps = persisted.get("experiments_config")
         if isinstance(saved_exps, list) and saved_exps and all(isinstance(e, dict) and "model" in e for e in saved_exps):
@@ -526,68 +534,69 @@ def _render_settings_view() -> None:
             _set_view("analysis")
             st.rerun()
 
-    # --- Bloco 1: Acesso à API ---
-    with st.container(border=True, key="card_settings_api"):
-        api_top_left, api_top_right = st.columns([3, 1.4], vertical_alignment="center")
-        with api_top_left:
-            api_desc = (
-                "Cada usuário informa sua própria chave Gemini — ela fica isolada apenas na sua sessão do navegador e nunca é gravada no servidor."
-                if _is_cloud_environment()
-                else "A chave é utilizada localmente. Se existir <code>GEMINI_API_KEY</code> no ambiente, em <code>st.secrets</code> ou no arquivo <code>.env</code>, ela é carregada automaticamente."
-            )
-            st.markdown(
-                f"""
-                <div class="section-eyebrow">Credenciais</div>
-                <div class="section-heading">Acesso à API Google Gemini</div>
-                <div class="section-desc">{api_desc}</div>
-                """,
-                unsafe_allow_html=True,
-            )
-        with api_top_right:
-            api_status_slot = st.empty()
-
-        with st.form("settings_api_key_form", border=False):
-            inp_col, save_col = st.columns([3.6, 1], vertical_alignment="bottom")
-            with inp_col:
-                typed_key = st.text_input(
-                    "Google Gemini API Key",
-                    value=st.session_state.get("api_key", ""),
-                    type="password",
-                    placeholder="AIza...",
-                    key="settings_api_key_input",
-                    help="Crie ou gerencie sua chave no Google AI Studio.",
+    # --- Bloco 1: Acesso à API (oculto por completo quando GEMINI_API_KEY já vem do ambiente/Secrets/.env) ---
+    if not _has_managed_api_key():
+        with st.container(border=True, key="card_settings_api"):
+            api_top_left, api_top_right = st.columns([3, 1.4], vertical_alignment="center")
+            with api_top_left:
+                api_desc = (
+                    "Cada usuário informa sua própria chave Gemini — ela fica isolada apenas na sua sessão do navegador e nunca é gravada no servidor."
+                    if _is_cloud_environment()
+                    else "A chave é utilizada localmente. Se existir <code>GEMINI_API_KEY</code> no ambiente, em <code>st.secrets</code> ou no arquivo <code>.env</code>, ela é carregada automaticamente."
                 )
-            with save_col:
-                submitted_key = st.form_submit_button(
-                    "Confirmar chave",
-                    icon=":material/check:",
-                    type="primary",
-                    width="stretch",
+                st.markdown(
+                    f"""
+                    <div class="section-eyebrow">Credenciais</div>
+                    <div class="section-heading">Acesso à API Google Gemini</div>
+                    <div class="section-desc">{api_desc}</div>
+                    """,
+                    unsafe_allow_html=True,
                 )
+            with api_top_right:
+                api_status_slot = st.empty()
 
-        if submitted_key:
-            cleaned_key = typed_key.strip()
-            st.session_state["api_key"] = cleaned_key
-            _save_persisted_settings()
-            if cleaned_key:
-                st.toast("Chave API salva e confirmada com sucesso.", icon=":material/check_circle:")
+            with st.form("settings_api_key_form", border=False):
+                inp_col, save_col = st.columns([3.6, 1], vertical_alignment="bottom")
+                with inp_col:
+                    typed_key = st.text_input(
+                        "Google Gemini API Key",
+                        value=st.session_state.get("api_key", ""),
+                        type="password",
+                        placeholder="AIza...",
+                        key="settings_api_key_input",
+                        help="Crie ou gerencie sua chave no Google AI Studio.",
+                    )
+                with save_col:
+                    submitted_key = st.form_submit_button(
+                        "Confirmar chave",
+                        icon=":material/check:",
+                        type="primary",
+                        width="stretch",
+                    )
+
+            if submitted_key:
+                cleaned_key = typed_key.strip()
+                st.session_state["api_key"] = cleaned_key
+                _save_persisted_settings()
+                if cleaned_key:
+                    st.toast("Chave API salva e confirmada com sucesso.", icon=":material/check_circle:")
+                else:
+                    st.toast("Chave API removida.", icon=":material/info:")
+
+            current_key = st.session_state.get("api_key", "").strip()
+            origin = _get_api_origin()
+            if current_key:
+                api_status_slot.markdown(
+                    f'<div style="text-align:right;"><span class="status-chip status-chip-ok">● Conectada ({html.escape(origin)})</span></div>',
+                    unsafe_allow_html=True,
+                )
             else:
-                st.toast("Chave API removida.", icon=":material/info:")
+                api_status_slot.markdown(
+                    '<div style="text-align:right;"><span class="status-chip status-chip-warn">● Chave pendente</span></div>',
+                    unsafe_allow_html=True,
+                )
 
-        current_key = st.session_state.get("api_key", "").strip()
-        origin = _get_api_origin()
-        if current_key:
-            api_status_slot.markdown(
-                f'<div style="text-align:right;"><span class="status-chip status-chip-ok">● Conectada ({html.escape(origin)})</span></div>',
-                unsafe_allow_html=True,
-            )
-        else:
-            api_status_slot.markdown(
-                '<div style="text-align:right;"><span class="status-chip status-chip-warn">● Chave pendente</span></div>',
-                unsafe_allow_html=True,
-            )
-
-    st.markdown("<div style='height:0.65rem'></div>", unsafe_allow_html=True)
+        st.markdown("<div style='height:0.65rem'></div>", unsafe_allow_html=True)
 
     # --- Bloco 2: Aparência ---
     with st.container(border=True, key="card_settings_appearance"):
@@ -906,8 +915,9 @@ def _render_active_config_card(api_key: str, experiments_cfg: list[dict]) -> Non
             st.markdown("".join(rows_html), unsafe_allow_html=True)
 
         st.markdown("<div style='height:0.65rem'></div>", unsafe_allow_html=True)
+        edit_btn_label = "Editar modelos" if _has_managed_api_key() else "Editar modelos e API"
         if st.button(
-            "Editar modelos e API",
+            edit_btn_label,
             icon=":material/tune:",
             width="stretch",
             type="secondary",
