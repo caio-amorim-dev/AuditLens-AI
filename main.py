@@ -160,6 +160,8 @@ def _init_session_state() -> None:
         st.session_state["config_version"] = 0
     if "run_id" not in st.session_state:
         st.session_state["run_id"] = 0
+    if "show_input_panel" not in st.session_state:
+        st.session_state["show_input_panel"] = True
 
 
 def _get_api_origin() -> str:
@@ -350,6 +352,7 @@ def _render_history_view() -> None:
                     st.session_state["source_name"] = payload.get("arquivo_origem") or file_path.name
                     st.session_state["loaded_from_history"] = file_path.name
                     st.session_state["run_id"] += 1
+                    st.session_state["show_input_panel"] = False
                     _set_view("analysis")
                     st.toast(f"Análise carregada: {file_path.name}", icon=":material/folder_open:")
                     st.rerun()
@@ -1041,21 +1044,22 @@ def _render_experiment_tab(result: dict, source_name: str, exp_idx: int, run_id:
 
     st.markdown("<div style='height:0.5rem'></div>", unsafe_allow_html=True)
 
-    sub_summary, sub_compare, sub_export, sub_json = st.tabs(
+    diag_label = f"Diagnóstico ({sec_present}/{sec_total})" if sec_total else "Diagnóstico"
+    tab_results, tab_diag, tab_compare, tab_export, tab_json = st.tabs(
         [
-            "Resumo Executivo",
+            "Resultados Esperados",
+            diag_label,
             "Comparação × Original",
             "Revisão & Exportação",
-            "JSON Estruturado",
+            "JSON",
         ]
     )
 
-    with sub_summary:
+    with tab_results:
         render_context_cards(data.get("objeto_da_auditoria", ""), data.get("objetivo", ""))
 
-        col_left, col_right = st.columns(2, gap="medium")
-
-        with col_left:
+        col_items, col_notes = st.columns([1.45, 1], gap="medium", vertical_alignment="top")
+        with col_items:
             st.markdown("##### Resultados Esperados Gerados")
             intro = generated.get("introducao", "")
             if intro:
@@ -1106,39 +1110,7 @@ def _render_experiment_tab(result: dict, source_name: str, exp_idx: int, run_id:
                                     )
                                     st.markdown(f"> {ev.get('trecho', '')}  \n_{ev.get('local', '')}_ — {mark}")
 
-        with col_right:
-            st.markdown("##### Diagnóstico das Seções")
-            if sec_total:
-                ratio = sec_present / sec_total
-                st.progress(ratio, text=f"Completude plena: {sec_present} de {sec_total} seções ({ratio * 100:.0f}%)")
-
-            status_filter = st.pills(
-                "Filtrar por status",
-                options=list(_STATUS_FILTER_MAP.keys()),
-                default="Todas",
-                key=f"diag_filter_{run_id}_{exp_idx}",
-                label_visibility="collapsed",
-            )
-            status_filter = status_filter or "Todas"
-            target_status = _STATUS_FILTER_MAP[status_filter]
-
-            filtered_diag = [
-                sec for sec in diag_list
-                if target_status is None or sec.get("status") == target_status
-            ]
-            if not filtered_diag:
-                st.caption("Nenhuma seção encontrada para este filtro.")
-            else:
-                for sec in filtered_diag:
-                    render_diagnostic_row(
-                        secao=sec.get("secao", ""),
-                        status=sec.get("status", ""),
-                        observacao=sec.get("observacao", ""),
-                    )
-
-        st.markdown("<div style='height:0.65rem'></div>", unsafe_allow_html=True)
-        col_inc, col_obs = st.columns(2, gap="medium")
-        with col_inc:
+        with col_notes:
             with st.container(border=True, key=f"card_inc_{run_id}_{exp_idx}"):
                 st.markdown("##### Possíveis Inconsistências")
                 issues = data.get("inconsistencias") or []
@@ -1148,7 +1120,8 @@ def _render_experiment_tab(result: dict, source_name: str, exp_idx: int, run_id:
                 else:
                     st.caption("Nenhuma inconsistência explicitamente apontada pelo modelo.")
 
-        with col_obs:
+            st.markdown("<div style='height:0.5rem'></div>", unsafe_allow_html=True)
+
             with st.container(border=True, key=f"card_obs_{run_id}_{exp_idx}"):
                 st.markdown("##### Observações para Validação Humana")
                 notes = data.get("observacoes") or []
@@ -1158,22 +1131,56 @@ def _render_experiment_tab(result: dict, source_name: str, exp_idx: int, run_id:
                 else:
                     st.caption("Nenhuma observação adicional registrada pelo modelo.")
 
-    with sub_compare:
+    with tab_diag:
+        if sec_total:
+            ratio = sec_present / sec_total
+            st.progress(ratio, text=f"Completude plena: {sec_present} de {sec_total} seções ({ratio * 100:.0f}%)")
+
+        status_filter = st.pills(
+            "Filtrar por status",
+            options=list(_STATUS_FILTER_MAP.keys()),
+            default="Todas",
+            key=f"diag_filter_{run_id}_{exp_idx}",
+            label_visibility="collapsed",
+        )
+        status_filter = status_filter or "Todas"
+        target_status = _STATUS_FILTER_MAP[status_filter]
+
+        filtered_diag = [
+            sec for sec in diag_list
+            if target_status is None or sec.get("status") == target_status
+        ]
+        if not filtered_diag:
+            st.caption("Nenhuma seção encontrada para este filtro.")
+        else:
+            d_left, d_right = st.columns(2, gap="medium")
+            for idx_sec, sec in enumerate(filtered_diag):
+                target_col = d_left if idx_sec % 2 == 0 else d_right
+                with target_col:
+                    render_diagnostic_row(
+                        secao=sec.get("secao", ""),
+                        status=sec.get("status", ""),
+                        observacao=sec.get("observacao", ""),
+                    )
+
+    with tab_compare:
         _render_comparison_section(
             comparison=data.get("comparacao"),
             original=data.get("resultado_esperado_original"),
             key_prefix=f"{run_id}_{exp_idx}",
         )
 
-    with sub_export:
+    with tab_export:
         _render_revision_export_tab(result=result, source_name=source_name, exp_idx=exp_idx, run_id=run_id)
 
-    with sub_json:
+    with tab_json:
         st.json(data)
 
 
 def _render_results_dashboard(results: list[dict], source_name: str, run_id: int) -> None:
-    st.markdown("<div style='height:0.75rem'></div>", unsafe_allow_html=True)
+    show_input = st.session_state.get("show_input_panel", False)
+    if show_input:
+        st.markdown("<div style='height:0.65rem'></div>", unsafe_allow_html=True)
 
     output_payload = {
         "arquivo_origem": source_name,
@@ -1182,7 +1189,7 @@ def _render_results_dashboard(results: list[dict], source_name: str, run_id: int
     }
     output_json_str = json.dumps(output_payload, ensure_ascii=False, indent=2)
 
-    hdr_left, hdr_actions = st.columns([1.8, 1], gap="large", vertical_alignment="bottom")
+    hdr_left, hdr_actions = st.columns([1.8, 1.2], gap="large", vertical_alignment="bottom")
     with hdr_left:
         st.markdown(
             f"""
@@ -1194,7 +1201,16 @@ def _render_results_dashboard(results: list[dict], source_name: str, run_id: int
             unsafe_allow_html=True,
         )
     with hdr_actions:
-        act_save, act_dl = st.columns(2, gap="small")
+        act_new, act_save, act_dl = st.columns(3, gap="small")
+        with act_new:
+            if show_input:
+                if st.button("Ocultar entrada", icon=":material/expand_less:", width="stretch", type="secondary"):
+                    st.session_state["show_input_panel"] = False
+                    st.rerun()
+            else:
+                if st.button("Nova análise", icon=":material/add:", width="stretch", type="secondary"):
+                    st.session_state["show_input_panel"] = True
+                    st.rerun()
         with act_save:
             if st.button("Salvar", icon=":material/save:", width="stretch", type="secondary"):
                 RESULTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -1212,57 +1228,70 @@ def _render_results_dashboard(results: list[dict], source_name: str, run_id: int
                 width="stretch",
             )
 
-    total_exps = len(results)
-    ok_results = [r for r in results if not r.get("error") and r.get("data")]
-    total_time = sum(r.get("duration_seconds", 0.0) for r in results)
+    st.markdown("<div style='height:0.4rem'></div>", unsafe_allow_html=True)
 
-    best_ev_pct = None
-    best_ev_detail = None
-    for r in ok_results:
-        ev = r.get("evidence_check") or {}
-        if ev.get("total", 0) > 0:
-            pct = ev["verificadas"] / ev["total"] * 100
-            if best_ev_pct is None or pct > best_ev_pct:
-                best_ev_pct = pct
-                best_ev_detail = f"{ev['verificadas']}/{ev['total']} trechos"
-
-    avg_present = None
-    sec_total_ref = 0
-    if ok_results:
-        present_counts = [
-            sum(1 for s in r["data"].get("diagnostico_secoes", []) if s.get("status") == "presente")
-            for r in ok_results
-        ]
-        sec_total_ref = len(ok_results[0]["data"].get("diagnostico_secoes", []))
-        avg_present = round(sum(present_counts) / len(present_counts))
-
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Experimentos Concluídos", f"{len(ok_results)}/{total_exps}")
-    m2.metric(
-        "Melhor Verificação de Evidências",
-        f"{best_ev_pct:.0f}%" if best_ev_pct is not None else "—",
-        delta=best_ev_detail,
-        delta_color="off",
-    )
-    m3.metric(
-        "Completude Média do Doc.",
-        f"{avg_present}/{sec_total_ref}" if avg_present is not None and sec_total_ref else "—",
-        delta="seções presentes" if sec_total_ref else None,
-        delta_color="off",
-    )
-    m4.metric("Tempo Total", f"{total_time:.1f}s")
-
-    st.markdown("<div style='height:0.65rem'></div>", unsafe_allow_html=True)
-
-    tab_labels = [":material/analytics: Visão Geral"]
+    # Single top-level selector (no nested tabs, no duplicated KPI rows)
+    selector_options = ["Visão Geral"]
     for idx, r in enumerate(results, start=1):
-        icon = ":material/error:" if r.get("error") else ":material/check_circle:"
         model_short = r.get("model", f"Exp {idx}")
-        tab_labels.append(f"{icon} Exp {idx} · {model_short}")
+        suffix = " (Erro)" if r.get("error") else ""
+        selector_options.append(f"Exp {idx} · {model_short}{suffix}")
 
-    tabs = st.tabs(tab_labels)
+    default_selection = selector_options[1] if len(results) == 1 else selector_options[0]
+    selected_view = st.segmented_control(
+        "Selecionar visão da análise",
+        options=selector_options,
+        default=default_selection,
+        key=f"dashboard_scope_{run_id}",
+        label_visibility="collapsed",
+    )
+    selected_view = selected_view or default_selection
 
-    with tabs[0]:
+    st.markdown("<div style='height:0.35rem'></div>", unsafe_allow_html=True)
+
+    if selected_view == "Visão Geral":
+        total_exps = len(results)
+        ok_results = [r for r in results if not r.get("error") and r.get("data")]
+        total_time = sum(r.get("duration_seconds", 0.0) for r in results)
+
+        best_ev_pct = None
+        best_ev_detail = None
+        for r in ok_results:
+            ev = r.get("evidence_check") or {}
+            if ev.get("total", 0) > 0:
+                pct = ev["verificadas"] / ev["total"] * 100
+                if best_ev_pct is None or pct > best_ev_pct:
+                    best_ev_pct = pct
+                    best_ev_detail = f"{ev['verificadas']}/{ev['total']} trechos"
+
+        avg_present = None
+        sec_total_ref = 0
+        if ok_results:
+            present_counts = [
+                sum(1 for s in r["data"].get("diagnostico_secoes", []) if s.get("status") == "presente")
+                for r in ok_results
+            ]
+            sec_total_ref = len(ok_results[0]["data"].get("diagnostico_secoes", []))
+            avg_present = round(sum(present_counts) / len(present_counts))
+
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Experimentos Concluídos", f"{len(ok_results)}/{total_exps}")
+        m2.metric(
+            "Melhor Verificação de Evidências",
+            f"{best_ev_pct:.0f}%" if best_ev_pct is not None else "—",
+            delta=best_ev_detail,
+            delta_color="off",
+        )
+        m3.metric(
+            "Completude Média do Doc.",
+            f"{avg_present}/{sec_total_ref}" if avg_present is not None and sec_total_ref else "—",
+            delta="seções presentes" if sec_total_ref else None,
+            delta_color="off",
+        )
+        m4.metric("Tempo Total", f"{total_time:.1f}s")
+
+        st.markdown("<div style='height:0.65rem'></div>", unsafe_allow_html=True)
+
         with st.container(border=True, key=f"card_overview_cmp_{run_id}"):
             st.markdown("##### Comparativo entre Experimentos")
             df_cmp = compare_results(results)
@@ -1278,10 +1307,14 @@ def _render_results_dashboard(results: list[dict], source_name: str, run_id: int
                 "**Evidências verificadas**: quantidade de trechos literais citados pela IA que foram confirmados no documento "
                 "(percentuais baixos indicam risco de alucinação ou paráfrase excessiva)."
             )
-
-    for idx, result in enumerate(results):
-        with tabs[idx + 1]:
-            _render_experiment_tab(result=result, source_name=source_name, exp_idx=idx, run_id=run_id)
+    else:
+        exp_idx = selector_options.index(selected_view) - 1
+        _render_experiment_tab(
+            result=results[exp_idx],
+            source_name=source_name,
+            exp_idx=exp_idx,
+            run_id=run_id,
+        )
 
 
 def _start_background_analysis(
@@ -1432,6 +1465,7 @@ def _poll_background_analysis(compact: bool = False) -> None:
             st.session_state["active_doc_hash"] = doc_hash
             st.session_state.pop("loaded_from_history", None)
             st.session_state["run_id"] += 1
+            st.session_state["show_input_panel"] = False
 
             ok_count = sum(1 for r in results if not r.get("error"))
             if ok_count > 0:
@@ -1459,61 +1493,65 @@ def _render_analysis_view() -> None:
     active_experiments = [e for e in experiments_cfg if e.get("enabled", True)]
     is_running = _is_analysis_running()
 
-    render_page_header(
-        breadcrumb="Auditoria Interna / Entendimento do Objeto",
-        title="Analisador de Documentos",
-        subtitle="Redação fundamentada da seção Resultados Esperados, diagnóstico de completude e comparação de modelos.",
-    )
+    has_results = "results" in st.session_state
+    show_input = (not has_results) or st.session_state.get("show_input_panel", True) or is_running
 
-    col_input, col_cfg = st.columns([1.8, 1], gap="large", vertical_alignment="top")
-    with col_input:
-        full_text, source_name = _render_document_input()
-
-        doc_hash = ""
-        if source_name and full_text:
-            doc_hash = hashlib.sha256(f"{source_name}:{full_text}".encode("utf-8")).hexdigest()
-            prev_hash = st.session_state.get("active_doc_hash")
-            if prev_hash is not None and prev_hash != doc_hash and not is_running:
-                st.session_state.pop("results", None)
-                st.session_state.pop("loaded_from_history", None)
-                st.toast("Novo documento detectado — resultados anteriores limpos.", icon=":material/sync:")
-            if not is_running:
-                st.session_state["active_doc_hash"] = doc_hash
-
-            n_active = len(active_experiments)
-            can_run = bool(api_key) and n_active > 0 and not is_running
-            if is_running:
-                btn_label = "Análise em andamento em segundo plano..."
-            elif n_active > 0:
-                btn_label = f"Executar análise ({n_active} experimento{'s' if n_active != 1 else ''})"
-            else:
-                btn_label = "Ative ao menos 1 experimento em Configurações"
-
-            st.markdown("<div style='height:0.35rem'></div>", unsafe_allow_html=True)
-            run_clicked = st.button(
-                btn_label,
-                icon=":material/hourglass_top:" if is_running else ":material/play_arrow:",
-                type="primary",
-                width="stretch",
-                disabled=not can_run,
-            )
-            if not api_key:
-                st.caption("Informe sua chave Gemini na tela **Configurações** para habilitar a execução.")
-        else:
-            run_clicked = False
-
-    with col_cfg:
-        _render_active_config_card(api_key=api_key, experiments_cfg=experiments_cfg)
-
-    if run_clicked and source_name and full_text and not is_running:
-        _start_background_analysis(
-            full_text=full_text,
-            source_name=source_name,
-            doc_hash=doc_hash,
-            api_key=api_key,
-            active_experiments=active_experiments,
+    if show_input:
+        render_page_header(
+            breadcrumb="Auditoria Interna / Entendimento do Objeto",
+            title="Analisador de Documentos",
+            subtitle="Redação fundamentada da seção Resultados Esperados, diagnóstico de completude e comparação de modelos.",
         )
-        st.rerun()
+
+        col_input, col_cfg = st.columns([1.8, 1], gap="large", vertical_alignment="top")
+        with col_input:
+            full_text, source_name = _render_document_input()
+
+            doc_hash = ""
+            if source_name and full_text:
+                doc_hash = hashlib.sha256(f"{source_name}:{full_text}".encode("utf-8")).hexdigest()
+                prev_hash = st.session_state.get("active_doc_hash")
+                if prev_hash is not None and prev_hash != doc_hash and not is_running:
+                    st.session_state.pop("results", None)
+                    st.session_state.pop("loaded_from_history", None)
+                    st.toast("Novo documento detectado — resultados anteriores limpos.", icon=":material/sync:")
+                if not is_running:
+                    st.session_state["active_doc_hash"] = doc_hash
+
+                n_active = len(active_experiments)
+                can_run = bool(api_key) and n_active > 0 and not is_running
+                if is_running:
+                    btn_label = "Análise em andamento em segundo plano..."
+                elif n_active > 0:
+                    btn_label = f"Executar análise ({n_active} experimento{'s' if n_active != 1 else ''})"
+                else:
+                    btn_label = "Ative ao menos 1 experimento em Configurações"
+
+                st.markdown("<div style='height:0.35rem'></div>", unsafe_allow_html=True)
+                run_clicked = st.button(
+                    btn_label,
+                    icon=":material/hourglass_top:" if is_running else ":material/play_arrow:",
+                    type="primary",
+                    width="stretch",
+                    disabled=not can_run,
+                )
+                if not api_key:
+                    st.caption("Informe sua chave Gemini na tela **Configurações** para habilitar a execução.")
+            else:
+                run_clicked = False
+
+        with col_cfg:
+            _render_active_config_card(api_key=api_key, experiments_cfg=experiments_cfg)
+
+        if run_clicked and source_name and full_text and not is_running:
+            _start_background_analysis(
+                full_text=full_text,
+                source_name=source_name,
+                doc_hash=doc_hash,
+                api_key=api_key,
+                active_experiments=active_experiments,
+            )
+            st.rerun()
 
     job = st.session_state.get("analysis_job")
     if job:
