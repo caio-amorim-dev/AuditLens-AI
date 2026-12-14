@@ -7,3 +7,4 @@ resultados/*
 documentos/*
 !documentos/.gitkeep
 .streamlit/secrets.toml
+.streamlit/user_settings.json

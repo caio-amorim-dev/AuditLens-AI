@@ -21,6 +21,7 @@ from ui_styles import (
     render_context_cards,
     render_diagnostic_row,
     render_page_header,
+    render_saas_table,
 )
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -30,6 +31,7 @@ LOGO_DARK_PATH = ASSETS_DIR / "auditlens-logo-dark.png"
 FAVICON_PATH = ASSETS_DIR / "auditlens-favicon.png"
 DOCS_DIR = BASE_DIR / "documentos"
 RESULTS_DIR = BASE_DIR / "resultados"
+USER_SETTINGS_PATH = BASE_DIR / ".streamlit" / "user_settings.json"
 
 
 @st.cache_data(show_spinner=False)
@@ -99,18 +101,50 @@ def _list_saved_results() -> list[Path]:
     return sorted(files, key=lambda p: p.stat().st_mtime, reverse=True)
 
 
+def _load_persisted_settings() -> dict:
+    if not USER_SETTINGS_PATH.is_file():
+        return {}
+    try:
+        data = json.loads(USER_SETTINGS_PATH.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_persisted_settings() -> None:
+    try:
+        USER_SETTINGS_PATH.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "theme_mode": st.session_state.get("theme_mode", "light"),
+            "experiments_config": st.session_state.get("experiments_config", copy.deepcopy(EXPERIMENTS)),
+        }
+        USER_SETTINGS_PATH.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+    except Exception:
+        pass
+
+
 def _init_session_state() -> None:
+    persisted = _load_persisted_settings()
+
     if "current_view" not in st.session_state:
         st.session_state["current_view"] = "analysis"
     if "theme_mode" not in st.session_state:
-        st.session_state["theme_mode"] = "light"
+        saved_theme = persisted.get("theme_mode")
+        st.session_state["theme_mode"] = saved_theme if saved_theme in ("light", "dark") else "light"
     if "api_default_key" not in st.session_state:
         default_key, default_origin = _load_default_api_key()
         st.session_state["api_default_key"] = default_key
         st.session_state["api_default_origin"] = default_origin
         st.session_state["api_key"] = default_key
     if "experiments_config" not in st.session_state:
-        st.session_state["experiments_config"] = copy.deepcopy(EXPERIMENTS)
+        saved_exps = persisted.get("experiments_config")
+        if isinstance(saved_exps, list) and saved_exps and all(isinstance(e, dict) and "model" in e for e in saved_exps):
+            st.session_state["experiments_config"] = saved_exps
+        else:
+            st.session_state["experiments_config"] = copy.deepcopy(EXPERIMENTS)
     if "config_version" not in st.session_state:
         st.session_state["config_version"] = 0
     if "run_id" not in st.session_state:
@@ -130,6 +164,7 @@ def _get_api_origin() -> str:
 def _reset_experiments_config() -> None:
     st.session_state["experiments_config"] = copy.deepcopy(EXPERIMENTS)
     st.session_state["config_version"] += 1
+    _save_persisted_settings()
 
 
 def _render_sidebar() -> None:
@@ -419,6 +454,7 @@ def _render_settings_view() -> None:
                 new_mode = "dark" if chosen_theme == "Modo Escuro" else "light"
                 if chosen_theme and new_mode != st.session_state.get("theme_mode"):
                     st.session_state["theme_mode"] = new_mode
+                    _save_persisted_settings()
                     st.rerun()
 
     st.markdown("<div style='height:0.65rem'></div>", unsafe_allow_html=True)
@@ -515,7 +551,11 @@ def _render_settings_view() -> None:
                     }
                 )
 
-    st.session_state["experiments_config"] = updated_experiments
+    if updated_experiments != st.session_state.get("experiments_config"):
+        st.session_state["experiments_config"] = updated_experiments
+        _save_persisted_settings()
+    else:
+        st.session_state["experiments_config"] = updated_experiments
     active_count = sum(1 for e in updated_experiments if e.get("enabled", True))
     models_header_slot.markdown(
         f"""
@@ -739,16 +779,7 @@ def _render_comparison_section(comparison: dict | None, original: str | None, ke
             }
             for line in lines
         ]
-        st.dataframe(
-            rows,
-            width="stretch",
-            hide_index=True,
-            column_config={
-                "Gerado pela IA": st.column_config.TextColumn(width="large"),
-                "Documento": st.column_config.TextColumn(width="large"),
-                "Justificativa": st.column_config.TextColumn(width="large"),
-            },
-        )
+        render_saas_table(rows)
 
     if comparison.get("versao_consolidada"):
         with st.container(border=True, key=f"card_cmp_cons_{key_prefix}"):
@@ -912,8 +943,8 @@ def _render_experiment_tab(result: dict, source_name: str, exp_idx: int, run_id:
         f"""
         <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.5rem; margin-bottom:0.85rem;">
             <div>
-                <div style="font-size:1.05rem; font-weight:600; color:#0F172A;">{html.escape(result['experiment'])}</div>
-                <div style="font-size:0.82rem; color:#64748B;">Modelo <code>{html.escape(result.get('model', ''))}</code> · Parâmetros: <code>{html.escape(params_str)}</code></div>
+                <div style="font-size:1.05rem; font-weight:600; color:var(--text);">{html.escape(result['experiment'])}</div>
+                <div style="font-size:0.82rem; color:var(--muted);">Modelo <code>{html.escape(result.get('model', ''))}</code> · Parâmetros: <code>{html.escape(params_str)}</code></div>
             </div>
             <span class="status-chip {'status-chip-danger' if result.get('error') else 'status-chip-ok'}">
                 {'✕ Falha na execução' if result.get('error') else f"✓ Concluído em {result.get('duration_seconds', 0):.1f}s"}
@@ -1193,14 +1224,7 @@ def _render_results_dashboard(results: list[dict], source_name: str, run_id: int
         with st.container(border=True, key=f"card_overview_cmp_{run_id}"):
             st.markdown("##### Comparativo entre Experimentos")
             df_cmp = compare_results(results)
-            st.dataframe(
-                df_cmp,
-                width="stretch",
-                hide_index=True,
-                column_config={
-                    "Tempo (s)": st.column_config.NumberColumn(format="%.1f s"),
-                },
-            )
+            render_saas_table(df_cmp)
             st.caption(
                 "**Evidências verificadas**: quantidade de trechos literais citados pela IA que foram confirmados no documento "
                 "(percentuais baixos indicam risco de alucinação ou paráfrase excessiva)."
@@ -1356,8 +1380,8 @@ def run_app() -> None:
         layout="wide",
         initial_sidebar_state="expanded",
     )
-    inject_saas_styles(theme_mode=st.session_state.get("theme_mode", "light"))
     _init_session_state()
+    inject_saas_styles(theme_mode=st.session_state.get("theme_mode", "light"))
     _render_sidebar()
 
     if st.session_state["current_view"] == "settings":

@@ -441,6 +441,46 @@ section[data-testid="stFileUploaderDropzone"]:hover {
     font-variant-numeric: tabular-nums;
 }
 
+/* Tokenized SaaS Table (auto-adapts to Light & Dark modes) */
+.saas-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+}
+table.saas-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.84rem;
+    color: var(--text);
+}
+table.saas-table thead th {
+    background: var(--surface-subtle);
+    color: var(--muted);
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    text-align: left;
+    padding: 0.65rem 0.85rem;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+}
+table.saas-table tbody td {
+    padding: 0.7rem 0.85rem;
+    border-bottom: 1px solid var(--border);
+    color: var(--text);
+    vertical-align: top;
+    line-height: 1.45;
+}
+table.saas-table tbody tr:last-child td {
+    border-bottom: none;
+}
+table.saas-table tbody tr:hover td {
+    background: var(--surface-subtle);
+}
+
 /* Empty State */
 .empty-state {
     background: var(--surface);
@@ -735,8 +775,10 @@ div[data-testid="stDataFrame"] {
     border-radius: 8px;
 }
 
-/* Code blocks */
-pre, code, div[data-testid="stCode"] {
+/* Code blocks & JSON viewer */
+pre, code, div[data-testid="stCode"],
+div[data-testid="stJson"],
+div[data-testid="stJson"] * {
     background-color: #0F172A !important;
     color: #E2E8F0 !important;
 }
@@ -844,7 +886,7 @@ def render_comparison_card(index: int, line: dict) -> None:
         f"""
         <div class="cmp-card">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem;">
-                <span style="font-size:0.76rem; font-weight:600; color:#64748B;">PONTO #{index}</span>
+                <span style="font-size:0.76rem; font-weight:600; color:var(--muted);">PONTO #{index}</span>
                 <span class="status-chip {chip_cls}">{html.escape(chip_label)}</span>
             </div>
             <div class="cmp-grid">
@@ -858,6 +900,52 @@ def render_comparison_card(index: int, line: dict) -> None:
                 </div>
             </div>
             <div class="cmp-just"><strong>Justificativa:</strong> {just}</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def render_saas_table(data) -> None:
+    """Renderiza uma tabela HTML responsiva usando variáveis CSS (funciona em Claro e Escuro)."""
+    if hasattr(data, "to_dict"):
+        records = data.to_dict(orient="records")
+        columns = list(data.columns)
+    elif isinstance(data, list) and data:
+        records = data
+        columns = list(data[0].keys())
+    else:
+        st.caption("Sem dados para exibir.")
+        return
+
+    ths = "".join(f"<th>{html.escape(str(col))}</th>" for col in columns)
+    body_rows = []
+    for row in records:
+        tds = []
+        for col in columns:
+            val = row.get(col, "—")
+            if col == "Tempo (s)" and isinstance(val, (int, float)):
+                val_str = f"{val:.1f} s"
+            elif val is None or val == "":
+                val_str = "—"
+            else:
+                val_str = str(val)
+
+            if col == "Status":
+                cls = "status-chip-danger" if val_str.lower() == "erro" else "status-chip-ok"
+                cell_html = f'<span class="status-chip {cls}">{html.escape(val_str)}</span>'
+            else:
+                cell_html = html.escape(val_str)
+            tds.append(f"<td>{cell_html}</td>")
+        body_rows.append(f"<tr>{''.join(tds)}</tr>")
+
+    st.markdown(
+        f"""
+        <div class="saas-table-wrap">
+            <table class="saas-table">
+                <thead><tr>{ths}</tr></thead>
+                <tbody>{''.join(body_rows)}</tbody>
+            </table>
         </div>
         """,
         unsafe_allow_html=True,
