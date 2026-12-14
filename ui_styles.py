@@ -472,6 +472,38 @@ div[data-testid="stMetricDelta"] {
     margin-bottom: 0.85rem;
 }
 
+/* Compact auditor assertiveness summary (Revisão & Exportação) */
+.assert-summary {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin: 0.25rem 0 0.45rem 0;
+}
+.assert-score {
+    font-size: 1.65rem;
+    font-weight: 700;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.15;
+}
+.assert-sub {
+    font-size: 0.86rem;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+.assert-breakdown {
+    font-size: 0.84rem;
+    color: var(--text-secondary);
+    padding: 0.5rem 0.75rem;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    margin-bottom: 0.7rem;
+    font-variant-numeric: tabular-nums;
+}
+
 /* Empty state */
 .empty-state {
     background: var(--surface);

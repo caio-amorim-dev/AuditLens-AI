@@ -857,197 +857,200 @@ def _render_revision_export_tab(
     consolidated = comparison.get("versao_consolidada") or []
 
     key_base = f"rev_{run_id}_{exp_idx}"
-
-    st.markdown(
-        """
-        <div class="section-eyebrow">Curadoria do Auditor</div>
-        <div class="section-heading">Revisão e Exportação para Papel de Trabalho</div>
-        <div class="section-desc">
-            Selecione os itens desejados, ajuste a redação e exporte o texto pronto em Word (.docx), Markdown ou texto copiável.
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
     base_options = ["Versão gerada pela IA"]
     if consolidated:
         base_options.append("Versão consolidada sugerida")
 
-    chosen_base = st.segmented_control(
-        "Base inicial para revisão",
-        options=base_options,
-        default=base_options[0],
-        key=f"{key_base}_base",
-    )
-    chosen_base = chosen_base or base_options[0]
-    base_slug = "cons" if chosen_base == "Versão consolidada sugerida" else "gen"
-
-    default_items = consolidated if base_slug == "cons" else [it["texto"] for it in generated.get("itens", [])]
-
-    intro_text = st.text_input(
-        "Frase de abertura",
-        value=generated.get("introducao", "Espera-se, ao final da auditoria:"),
-        key=f"{key_base}_{base_slug}_intro",
-    )
+    col_edit, col_out = st.columns(2, gap="medium", vertical_alignment="top")
 
     selected_items: list[str] = []
     decisions: list[tuple[bool, str]] = []
-    with st.container(border=True, key=f"card_rev_items_{key_base}"):
-        st.markdown("###### Itens selecionados (marque para incluir e edite livremente)")
-        for item_idx, text_val in enumerate(default_items):
-            col_chk, col_txt = st.columns([0.08, 0.92], vertical_alignment="center")
-            with col_chk:
-                keep = st.checkbox(
-                    f"Incluir item {item_idx + 1}",
-                    value=True,
-                    key=f"{key_base}_{base_slug}_keep_{item_idx}",
-                    label_visibility="collapsed",
-                )
-            with col_txt:
-                edited = st.text_input(
-                    f"Texto do item {item_idx + 1}",
-                    value=text_val,
-                    key=f"{key_base}_{base_slug}_txt_{item_idx}",
-                    label_visibility="collapsed",
-                )
-            decisions.append((keep, edited))
-            if keep and edited.strip():
-                selected_items.append(edited.strip())
 
-        extra_item = st.text_input(
-            "Adicionar item extra (opcional)",
-            value="",
-            placeholder="Digite um item complementar do auditor e pressione Enter...",
-            key=f"{key_base}_{base_slug}_extra",
-        ).strip()
-        if extra_item:
-            selected_items.append(extra_item)
+    with col_edit:
+        with st.container(border=True, key=f"card_rev_items_{key_base}"):
+            st.markdown(
+                """
+                <div class="section-eyebrow">Curadoria do Auditor</div>
+                <div class="section-heading">Edição dos Resultados Esperados</div>
+                <div class="section-desc">
+                    Marque os itens que deseja manter, ajuste a redação ou acrescente novos pontos.
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+            if len(base_options) > 1:
+                chosen_base = st.segmented_control(
+                    "Base inicial para revisão",
+                    options=base_options,
+                    default=base_options[0],
+                    key=f"{key_base}_base",
+                    label_visibility="collapsed",
+                )
+                chosen_base = chosen_base or base_options[0]
+            else:
+                chosen_base = base_options[0]
+
+            base_slug = "cons" if chosen_base == "Versão consolidada sugerida" else "gen"
+            default_items = consolidated if base_slug == "cons" else [it["texto"] for it in generated.get("itens", [])]
+
+            intro_text = st.text_input(
+                "Frase de abertura",
+                value=generated.get("introducao", "Espera-se, ao final da auditoria:"),
+                key=f"{key_base}_{base_slug}_intro",
+            )
+
+            st.caption("Itens propostos")
+            for item_idx, text_val in enumerate(default_items):
+                col_chk, col_txt = st.columns([0.08, 0.92], vertical_alignment="center")
+                with col_chk:
+                    keep = st.checkbox(
+                        f"Incluir item {item_idx + 1}",
+                        value=True,
+                        key=f"{key_base}_{base_slug}_keep_{item_idx}",
+                        label_visibility="collapsed",
+                    )
+                with col_txt:
+                    edited = st.text_input(
+                        f"Texto do item {item_idx + 1}",
+                        value=text_val,
+                        key=f"{key_base}_{base_slug}_txt_{item_idx}",
+                        label_visibility="collapsed",
+                    )
+                decisions.append((keep, edited))
+                if keep and edited.strip():
+                    selected_items.append(edited.strip())
+
+            extra_item = st.text_input(
+                "Adicionar item extra (opcional)",
+                value="",
+                placeholder="Digite um item complementar do auditor e pressione Enter...",
+                key=f"{key_base}_{base_slug}_extra",
+            ).strip()
+            if extra_item:
+                selected_items.append(extra_item)
 
     live_stats = compute_auditor_assertiveness(default_items, decisions)
     saved_review = result.get("auditor_review")
 
-    st.markdown("<div style='height:0.35rem'></div>", unsafe_allow_html=True)
-    rev_hdr_left, rev_hdr_right = st.columns([2.4, 1], vertical_alignment="bottom")
-    with rev_hdr_left:
-        saved_badge = (
-            f'<span class="status-chip status-chip-ok" style="margin-left:0.5rem;">● Registrada ({saved_review["taxa_assertividade"]:.0f}% · {saved_review["aprovados"]}/{saved_review["total"]})</span>'
-            if saved_review and saved_review.get("total", 0) > 0
-            else '<span class="status-chip status-chip-neutral" style="margin-left:0.5rem;">Não registrada</span>'
-        )
-        st.markdown(
-            f"""
-            <div class="section-eyebrow">Avaliação de Qualidade</div>
-            <div class="section-heading" style="display:flex; align-items:center; flex-wrap:wrap;">
-                Taxa de Assertividade do Modelo {saved_badge}
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-    with rev_hdr_right:
-        if st.button(
-            "Registrar avaliação",
-            icon=":material/fact_check:",
-            width="stretch",
-            type="secondary",
-            key=f"{key_base}_register_review",
-            disabled=live_stats["total"] == 0,
-        ):
-            result["auditor_review"] = {
-                **live_stats,
-                "base": chosen_base,
-                "revisado_em": datetime.now().strftime("%d/%m/%Y %H:%M"),
-                "itens_finais": list(selected_items),
-            }
-            st.toast(
-                f"Avaliação registrada: {live_stats['taxa_assertividade']:.0f}% "
-                f"({live_stats['aprovados']}/{live_stats['total']} aprovados).",
-                icon=":material/fact_check:",
+    with col_out:
+        with st.container(border=True, key=f"card_rev_assert_{key_base}"):
+            saved_badge = (
+                f'<span class="status-chip status-chip-ok">● Registrada ({saved_review["taxa_assertividade"]:.0f}%)</span>'
+                if saved_review and saved_review.get("total", 0) > 0
+                else '<span class="status-chip status-chip-neutral">Não registrada</span>'
             )
-            st.rerun()
+            st.markdown(
+                f"""
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem;">
+                    <div class="section-eyebrow" style="margin-bottom:0;">Avaliação do Auditor</div>
+                    {saved_badge}
+                </div>
+                <div class="assert-summary">
+                    <span class="assert-score">{live_stats['taxa_assertividade']:.0f}%</span>
+                    <span class="assert-sub">{live_stats['aprovados']} de {live_stats['total']} itens aprovados</span>
+                </div>
+                <div class="assert-breakdown">
+                    <strong>{live_stats['aprovados_sem_edicao']}</strong> sem edição ({live_stats['taxa_sem_edicao']:.0f}%)
+                    &nbsp;·&nbsp;
+                    <strong>{live_stats['aprovados_com_edicao']}</strong> com ajuste
+                    &nbsp;·&nbsp;
+                    <strong>{live_stats['descartados']}</strong> descartado(s)
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            if st.button(
+                "Registrar avaliação",
+                icon=":material/fact_check:",
+                width="stretch",
+                type="secondary",
+                key=f"{key_base}_register_review",
+                disabled=live_stats["total"] == 0,
+            ):
+                result["auditor_review"] = {
+                    **live_stats,
+                    "base": chosen_base,
+                    "revisado_em": datetime.now().strftime("%d/%m/%Y %H:%M"),
+                    "itens_finais": list(selected_items),
+                }
+                st.toast(
+                    f"Avaliação registrada: {live_stats['taxa_assertividade']:.0f}% "
+                    f"({live_stats['aprovados']}/{live_stats['total']} aprovados).",
+                    icon=":material/fact_check:",
+                )
+                st.rerun()
 
-    a1, a2, a3, a4 = st.columns(4)
-    a1.metric(
-        "Taxa de Assertividade",
-        f"{live_stats['taxa_assertividade']:.0f}%",
-        delta=f"{live_stats['aprovados']}/{live_stats['total']} aprovados",
-        delta_color="off",
-    )
-    a2.metric(
-        "Aprovados sem Edição",
-        live_stats["aprovados_sem_edicao"],
-        delta=f"{live_stats['taxa_sem_edicao']:.0f}% fiéis",
-        delta_color="off",
-    )
-    a3.metric("Aprovados com Ajuste", live_stats["aprovados_com_edicao"])
-    a4.metric("Descartados", live_stats["descartados"])
-    st.caption(
-        "Calculada em tempo real sobre os itens propostos acima. Clique em **Registrar avaliação** "
-        "para gravar a taxa na Visão Geral e no arquivo JSON salvo."
-    )
+        st.markdown("<div style='height:0.5rem'></div>", unsafe_allow_html=True)
 
-    st.markdown("<div style='height:0.35rem'></div>", unsafe_allow_html=True)
+        with st.container(border=True, key=f"card_rev_export_{key_base}"):
+            st.markdown(
+                """
+                <div class="section-eyebrow">Entrega</div>
+                <div class="section-heading">Prévia & Exportação</div>
+                """,
+                unsafe_allow_html=True,
+            )
 
-    include_notes = st.checkbox(
-        "Incluir inconsistências e observações nos arquivos exportados (.docx e .md)",
-        value=True,
-        key=f"{key_base}_include_notes",
-    )
+            include_notes = st.checkbox(
+                "Incluir inconsistências e observações nos arquivos (.docx e .md)",
+                value=True,
+                key=f"{key_base}_include_notes",
+            )
 
-    plain_text = build_plain_text_section(intro_text, selected_items)
-    md_text = build_markdown_export(
-        source_name=source_name,
-        experiment_name=result["experiment"],
-        model_name=result.get("model", ""),
-        data=data,
-        intro_text=intro_text,
-        selected_items=selected_items,
-        include_notes=include_notes,
-    )
-    docx_bytes = build_docx_export(
-        source_name=source_name,
-        experiment_name=result["experiment"],
-        model_name=result.get("model", ""),
-        data=data,
-        intro_text=intro_text,
-        selected_items=selected_items,
-        include_notes=include_notes,
-    )
+            plain_text = build_plain_text_section(intro_text, selected_items)
+            md_text = build_markdown_export(
+                source_name=source_name,
+                experiment_name=result["experiment"],
+                model_name=result.get("model", ""),
+                data=data,
+                intro_text=intro_text,
+                selected_items=selected_items,
+                include_notes=include_notes,
+            )
+            docx_bytes = build_docx_export(
+                source_name=source_name,
+                experiment_name=result["experiment"],
+                model_name=result.get("model", ""),
+                data=data,
+                intro_text=intro_text,
+                selected_items=selected_items,
+                include_notes=include_notes,
+            )
 
-    st.markdown("###### Prévia pronta para cópia (clique no ícone de copiar no canto superior direito)")
-    st.code(plain_text or "(Nenhum item selecionado)", language="markdown")
+            st.code(plain_text or "(Nenhum item selecionado)", language="markdown")
 
-    file_slug = _slugify(f"{source_name}_exp{exp_idx + 1}")
-    col_d1, col_d2, col_d3 = st.columns(3)
-    with col_d1:
-        st.download_button(
-            "Baixar Word (.docx)",
-            icon=":material/description:",
-            data=docx_bytes,
-            file_name=f"resultados_esperados_{file_slug}.docx",
-            mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            type="primary",
-            width="stretch",
-            disabled=not selected_items,
-        )
-    with col_d2:
-        st.download_button(
-            "Baixar Markdown (.md)",
-            icon=":material/download:",
-            data=md_text,
-            file_name=f"resultados_esperados_{file_slug}.md",
-            mime="text/markdown",
-            width="stretch",
-            disabled=not selected_items,
-        )
-    with col_d3:
-        st.download_button(
-            "Baixar JSON deste experimento",
-            icon=":material/download:",
-            data=json.dumps(result, ensure_ascii=False, indent=2),
-            file_name=f"experimento_{file_slug}.json",
-            mime="application/json",
-            width="stretch",
-        )
+            file_slug = _slugify(f"{source_name}_exp{exp_idx + 1}")
+            st.download_button(
+                "Baixar Word (.docx)",
+                icon=":material/description:",
+                data=docx_bytes,
+                file_name=f"resultados_esperados_{file_slug}.docx",
+                mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                type="primary",
+                width="stretch",
+                disabled=not selected_items,
+            )
+            col_md, col_json = st.columns(2, gap="small")
+            with col_md:
+                st.download_button(
+                    "Markdown (.md)",
+                    icon=":material/download:",
+                    data=md_text,
+                    file_name=f"resultados_esperados_{file_slug}.md",
+                    mime="text/markdown",
+                    width="stretch",
+                    disabled=not selected_items,
+                )
+            with col_json:
+                st.download_button(
+                    "JSON",
+                    icon=":material/download:",
+                    data=json.dumps(result, ensure_ascii=False, indent=2),
+                    file_name=f"experimento_{file_slug}.json",
+                    mime="application/json",
+                    width="stretch",
+                )
 
 
 def _render_experiment_tab(result: dict, source_name: str, exp_idx: int, run_id: int) -> None:
