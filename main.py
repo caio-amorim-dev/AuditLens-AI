@@ -14,7 +14,7 @@ import streamlit as st
 from ai_processor import run_experiments
 from config import EXPERIMENTS, SUGGESTED_MODELS
 from document_reader import SUPPORTED_EXTENSIONS, read_document
-from evaluator import check_evidences, compare_results
+from evaluator import check_evidences, compare_results, compute_auditor_assertiveness
 from exporter import build_docx_export, build_markdown_export, build_plain_text_section
 from ui_styles import (
     inject_saas_styles,
@@ -891,6 +891,7 @@ def _render_revision_export_tab(
     )
 
     selected_items: list[str] = []
+    decisions: list[tuple[bool, str]] = []
     with st.container(border=True, key=f"card_rev_items_{key_base}"):
         st.markdown("###### Itens selecionados (marque para incluir e edite livremente)")
         for item_idx, text_val in enumerate(default_items):
@@ -909,6 +910,7 @@ def _render_revision_export_tab(
                     key=f"{key_base}_{base_slug}_txt_{item_idx}",
                     label_visibility="collapsed",
                 )
+            decisions.append((keep, edited))
             if keep and edited.strip():
                 selected_items.append(edited.strip())
 
@@ -920,6 +922,70 @@ def _render_revision_export_tab(
         ).strip()
         if extra_item:
             selected_items.append(extra_item)
+
+    live_stats = compute_auditor_assertiveness(default_items, decisions)
+    saved_review = result.get("auditor_review")
+
+    st.markdown("<div style='height:0.35rem'></div>", unsafe_allow_html=True)
+    rev_hdr_left, rev_hdr_right = st.columns([2.4, 1], vertical_alignment="bottom")
+    with rev_hdr_left:
+        saved_badge = (
+            f'<span class="status-chip status-chip-ok" style="margin-left:0.5rem;">● Registrada ({saved_review["taxa_assertividade"]:.0f}% · {saved_review["aprovados"]}/{saved_review["total"]})</span>'
+            if saved_review and saved_review.get("total", 0) > 0
+            else '<span class="status-chip status-chip-neutral" style="margin-left:0.5rem;">Não registrada</span>'
+        )
+        st.markdown(
+            f"""
+            <div class="section-eyebrow">Avaliação de Qualidade</div>
+            <div class="section-heading" style="display:flex; align-items:center; flex-wrap:wrap;">
+                Taxa de Assertividade do Modelo {saved_badge}
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    with rev_hdr_right:
+        if st.button(
+            "Registrar avaliação",
+            icon=":material/fact_check:",
+            width="stretch",
+            type="secondary",
+            key=f"{key_base}_register_review",
+            disabled=live_stats["total"] == 0,
+        ):
+            result["auditor_review"] = {
+                **live_stats,
+                "base": chosen_base,
+                "revisado_em": datetime.now().strftime("%d/%m/%Y %H:%M"),
+                "itens_finais": list(selected_items),
+            }
+            st.toast(
+                f"Avaliação registrada: {live_stats['taxa_assertividade']:.0f}% "
+                f"({live_stats['aprovados']}/{live_stats['total']} aprovados).",
+                icon=":material/fact_check:",
+            )
+            st.rerun()
+
+    a1, a2, a3, a4 = st.columns(4)
+    a1.metric(
+        "Taxa de Assertividade",
+        f"{live_stats['taxa_assertividade']:.0f}%",
+        delta=f"{live_stats['aprovados']}/{live_stats['total']} aprovados",
+        delta_color="off",
+    )
+    a2.metric(
+        "Aprovados sem Edição",
+        live_stats["aprovados_sem_edicao"],
+        delta=f"{live_stats['taxa_sem_edicao']:.0f}% fiéis",
+        delta_color="off",
+    )
+    a3.metric("Aprovados com Ajuste", live_stats["aprovados_com_edicao"])
+    a4.metric("Descartados", live_stats["descartados"])
+    st.caption(
+        "Calculada em tempo real sobre os itens propostos acima. Clique em **Registrar avaliação** "
+        "para gravar a taxa na Visão Geral e no arquivo JSON salvo."
+    )
+
+    st.markdown("<div style='height:0.35rem'></div>", unsafe_allow_html=True)
 
     include_notes = st.checkbox(
         "Incluir inconsistências e observações nos arquivos exportados (.docx e .md)",
@@ -988,6 +1054,13 @@ def _render_experiment_tab(result: dict, source_name: str, exp_idx: int, run_id:
     params = result.get("parameters") or {}
     params_str = " · ".join(f"{k}={v}" for k, v in params.items()) or "padrão"
 
+    saved_review = result.get("auditor_review")
+    review_chip = (
+        f'<span class="status-chip status-chip-info">Assertividade: {saved_review["taxa_assertividade"]:.0f}% ({saved_review["aprovados"]}/{saved_review["total"]})</span>'
+        if saved_review and saved_review.get("total", 0) > 0
+        else ""
+    )
+
     st.markdown(
         f"""
         <div class="exp-header">
@@ -995,9 +1068,12 @@ def _render_experiment_tab(result: dict, source_name: str, exp_idx: int, run_id:
                 <div class="exp-title">{html.escape(result['experiment'])}</div>
                 <div class="exp-meta">Modelo <code>{html.escape(result.get('model', ''))}</code> · Parâmetros: <code>{html.escape(params_str)}</code></div>
             </div>
-            <span class="status-chip {'status-chip-danger' if result.get('error') else 'status-chip-ok'}">
-                {'✕ Falha na execução' if result.get('error') else f"✓ Concluído em {result.get('duration_seconds', 0):.1f}s"}
-            </span>
+            <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
+                {review_chip}
+                <span class="status-chip {'status-chip-danger' if result.get('error') else 'status-chip-ok'}">
+                    {'✕ Falha na execução' if result.get('error') else f"✓ Concluído em {result.get('duration_seconds', 0):.1f}s"}
+                </span>
+            </div>
         </div>
         """,
         unsafe_allow_html=True,

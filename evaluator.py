@@ -41,6 +41,42 @@ def check_evidences(data: dict, document_text: str) -> dict:
     return {"total": total, "verificadas": found}
 
 
+def compute_auditor_assertiveness(original_items: list[str], decisions: list[tuple[bool, str]]) -> dict:
+    """Calcula a taxa de assertividade a partir da revisão do auditor.
+
+    `decisions` é uma lista paralela a `original_items` contendo `(mantido, texto_editado)`.
+    Um item mantido com texto não vazio conta como aprovado (sem edição ou com ajuste);
+    um item desmarcado ou esvaziado conta como descartado.
+    """
+    total = len(original_items)
+    aprovados_sem_edicao = 0
+    aprovados_com_edicao = 0
+    descartados = 0
+
+    for original, (kept, edited) in zip(original_items, decisions):
+        clean_edited = (edited or "").strip()
+        if not kept or not clean_edited:
+            descartados += 1
+        elif _normalize(clean_edited) == _normalize(original):
+            aprovados_sem_edicao += 1
+        else:
+            aprovados_com_edicao += 1
+
+    aprovados = aprovados_sem_edicao + aprovados_com_edicao
+    taxa_assertividade = round((aprovados / total) * 100, 1) if total else 0.0
+    taxa_sem_edicao = round((aprovados_sem_edicao / total) * 100, 1) if total else 0.0
+
+    return {
+        "total": total,
+        "aprovados": aprovados,
+        "aprovados_sem_edicao": aprovados_sem_edicao,
+        "aprovados_com_edicao": aprovados_com_edicao,
+        "descartados": descartados,
+        "taxa_assertividade": taxa_assertividade,
+        "taxa_sem_edicao": taxa_sem_edicao,
+    }
+
+
 def compare_results(results: list[dict]) -> pd.DataFrame:
     rows = []
     for result in results:
@@ -48,7 +84,12 @@ def compare_results(results: list[dict]) -> pd.DataFrame:
         status = [s.get("status") for s in data.get("diagnostico_secoes", [])]
         items = data.get("resultado_esperado_gerado", {}).get("itens", [])
         ev = result.get("evidence_check", {})
+        review = result.get("auditor_review")
         params = result.get("parameters") or {}
+        if review and review.get("total", 0) > 0:
+            assertiveness_str = f"{review['taxa_assertividade']:.0f}% ({review['aprovados']}/{review['total']})"
+        else:
+            assertiveness_str = "Não revisado" if data else "—"
         rows.append({
             "Experimento": result["experiment"],
             "Modelo": result.get("model", ""),
@@ -58,6 +99,7 @@ def compare_results(results: list[dict]) -> pd.DataFrame:
             "Ausentes": status.count("ausente"),
             "Itens gerados": len(items),
             "Evidências verificadas": f"{ev['verificadas']}/{ev['total']}" if ev else "—",
+            "Assertividade (auditor)": assertiveness_str,
             "Melhor no geral": (data.get("comparacao") or {}).get("melhor_no_geral", "sem seção original")
             if data
             else "—",
