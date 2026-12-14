@@ -1,20 +1,20 @@
-# Analisador de Documentos com IA
+# AuditLens AI — Analisador de Documentos com IA
 
-Aplicação Streamlit que:
-1. Lê o papel de trabalho **Entendimento do Objeto** de uma auditoria: PDF pesquisável (com numeração das páginas), DOCX (com títulos e tabelas) ou texto colado.
-2. Envia o documento inteiro à API Google Gemini, indicando quais seções pesam mais.
-3. **Redige a seção Resultados Esperados**, com fundamentação e evidências literais para cada item.
-4. Faz um diagnóstico das seções do documento (presente, parcial, só referência ou ausente) e aponta inconsistências.
-5. Executa três experimentos com combinações diferentes de modelo e parâmetros e compara os resultados.
-6. Confere automaticamente se cada trecho citado como evidência existe mesmo no documento.
-7. Se o documento já tiver a seção Resultados Esperados, compara a versão gerada com a original em uma tabela lado a lado, indica o melhor de cada ponto, diz qual versão é melhor no geral e sugere uma versão consolidada.
-8. Permite baixar os resultados em JSON.
+Aplicação Streamlit para apoio à elaboração do papel de trabalho **Entendimento do Objeto** na fase de planejamento de auditorias:
+
+1. Lê documentos em **PDF pesquisável** (com numeração de páginas), **DOCX** (com títulos e tabelas), **texto colado** ou arquivos da pasta local `documentos/`.
+2. Envia o documento inteiro à API Google Gemini, indicando quais seções têm maior peso na análise.
+3. **Redige a seção Resultados Esperados**, com fundamentação e evidências literais verificadas automaticamente contra o texto do documento.
+4. Faz um **diagnóstico das 14 seções do modelo** (*presente*, *parcial*, *apenas referência* ou *ausente*) e aponta possíveis inconsistências e observações para validação humana.
+5. Executa até **três experimentos configuráveis** em segundo plano (com retry automático para erros temporários `503`/`429`) e compara os resultados.
+6. Se o documento já tiver uma seção de Resultados Esperados, compara item a item a versão gerada com a original (em cards lado a lado ou tabela), aponta o veredito geral e sugere uma versão consolidada.
+7. Permite revisar/editar os itens e exportar o resultado pronto em **Word (`.docx`)**, **Markdown (`.md`)** ou **JSON**, além de salvar e reabrir análises em **Análises Salvas** (`resultados/`).
+8. Possui tela dedicada de **Configurações** (API Key, **Modo Claro / Modo Escuro** nativo e ajuste de modelos, `temperature` e `top_p`) com persistência local automática.
 
 ## Requisitos
 
 - Python 3.9 ou superior (recomendado 3.10+).
 - Chave de API do Google Gemini (Free Tier ou pago).
-- Conexão com a internet para chamar a API.
 
 ## Instalação
 
@@ -55,7 +55,7 @@ Opcionalmente, crie um arquivo `.env` a partir de `.env.example` para carregar a
 cp .env.example .env
 ```
 
-Preencha `GEMINI_API_KEY` no `.env` (ou informe a chave diretamente na barra lateral do app).
+Preencha `GEMINI_API_KEY` no `.env` (ou informe a chave diretamente na tela **Configurações** do app).
 
 Com o ambiente virtual ativado, execute:
 
@@ -63,19 +63,30 @@ Com o ambiente virtual ativado, execute:
 streamlit run main.py
 ```
 
-Abra o endereço local mostrado pelo Streamlit (normalmente `http://localhost:8501`), confira/informe a chave Gemini na barra lateral e envie o documento (PDF ou DOCX) ou cole o texto. Na tela de resultados, cada experimento exibe as abas **Resumo** (Resultados Esperados gerados com fundamentação, diagnóstico das seções, possíveis inconsistências e observações) e **Extração estruturada (JSON)**.
+Abra o endereço local mostrado pelo Streamlit (normalmente `http://localhost:8501`).
+
+### Navegação da interface
+
+- **Análise**: envio de documento (upload, texto colado ou pasta `documentos/`), execução em segundo plano com acompanhamento em tempo real e **Painel Analítico** com seletor entre *Visão Geral* e cada experimento (*Resultados Esperados*, *Diagnóstico*, *Comparação × Original*, *Revisão & Exportação* e *JSON*).
+- **Análises Salvas**: histórico local dos arquivos salvos em `resultados/`, permitindo reabrir no painel sem chamar a API novamente, baixar o JSON ou excluir com confirmação.
+- **Configurações**: gerenciamento da `GEMINI_API_KEY`, alternância entre **Modo Claro** e **Modo Escuro**, ativação/desativação de cada experimento e ajuste de modelo, `temperature` e `top_p` (com botão para restaurar os padrões de `config.py`). As preferências são salvas localmente em `.streamlit/user_settings.json` (ignorado pelo Git).
 
 ## Estrutura
 
-| Arquivo | Função |
+| Arquivo / Pasta | Função |
 |---|---|
-| `main.py` | Interface Streamlit |
+| `main.py` | Interface Streamlit (navegação, execução em segundo plano e painéis) |
+| `theme.py` | Paletas nativas de Modo Claro e Modo Escuro do Streamlit |
+| `ui_styles.py` | Layout, tokens CSS e componentes visuais próprios |
+| `exporter.py` | Exportação dos resultados revisados em Word (`.docx`), Markdown (`.md`) e texto |
 | `document_reader.py` | Leitura de PDF e DOCX |
 | `prompt.py` | Instruções e prioridades de leitura do documento |
 | `schemas.py` | Formato obrigatório da resposta (`response_schema` do Gemini) |
-| `ai_processor.py` | Chamadas ao Gemini e execução dos experimentos |
-| `evaluator.py` | Tabela comparativa e verificação das evidências |
-| `config.py` | Modelos e parâmetros dos experimentos |
+| `ai_processor.py` | Chamadas ao Gemini, retry automático (`503`/`429`) e execução dos experimentos |
+| `evaluator.py` | Tabela comparativa e verificação automática das evidências |
+| `config.py` | Modelos sugeridos e parâmetros padrão dos experimentos |
+| `assets/` | Logo (versões clara e escura) e favicon da aplicação |
+| `.streamlit/config.toml` | Configuração padrão de tema e barra do Streamlit |
 
 ## Como o documento é lido
 
@@ -85,29 +96,29 @@ O documento inteiro é enviado, e o prompt indica o peso de cada parte:
 - **Peso baixo (contexto):** participantes, aspecto organizacional, sistemas e contas contábeis.
 - **Ignorado:** sumário, assinaturas, datas e links.
 
-A resposta segue um formato fixo (`schemas.py`). Cada item do Resultado Esperado traz trechos copiados do documento como evidência, e o app confere se esses trechos existem de fato. A coluna **Evidências verificadas** da tabela mostra quantos foram encontrados; valores baixos indicam possível invenção do modelo.
+A resposta segue um formato fixo (`schemas.py`). Cada item do Resultado Esperado traz trechos copiados do documento como evidência, e o app confere se esses trechos existem de fato. A métrica **Evidências verificadas** indica quantos trechos foram confirmados literalmente; valores baixos sinalizam possível paráfrase excessiva ou invenção do modelo.
 
 ## Comparação com a seção existente
 
-Depois de redigir a sua versão, o modelo procura no documento uma seção de Resultados Esperados. Se encontrar, monta uma tabela:
+Depois de redigir a sua versão, o modelo procura no documento uma seção de Resultados Esperados. Se encontrar, monta a comparação ponto a ponto:
 
 | Gerado pela IA | Documento | Escolha | Justificativa |
 |---|---|---|---|
-| item semelhante | item semelhante | ✅ o melhor dos dois | … |
-| item só da IA | — | ✅ Gerado ou ❌ Descartar | … |
-| — | item só do documento | ✅ Documento ou ❌ Descartar | … |
+| item semelhante | item semelhante | o melhor dos dois | … |
+| item só da IA | — | Gerado ou Descartar | … |
+| — | item só do documento | Documento ou Descartar | … |
 
 Em seguida indica qual versão é **melhor no geral** e sugere uma **versão consolidada** com os pontos escolhidos.
 Limitação: a comparação é feita pelo mesmo modelo que gerou o texto, que pode tender a favorecer a própria versão.
 
-## Os três experimentos
+## Os três experimentos padrão
 
-As configurações ficam em `config.py` (modelos compatíveis com o Free Tier da API Gemini, cada um com cota independente por modelo):
+Os valores iniciais ficam em `config.py` e podem ser ajustados a qualquer momento pela tela **Configurações**:
 - `gemini-3.1-flash-lite` — temperature 0.1, top-p 0.8.
 - `gemini-3.6-flash` — temperature 0.5, top-p 0.9.
 - `gemini-3.5-flash-lite` — temperature 0.2, top-p 0.8.
 
-A disponibilidade dos modelos e dos parâmetros pode variar conforme a versão da API e a conta. Se uma configuração falhar, o erro aparecerá apenas naquele experimento. Verifique os modelos e parâmetros disponíveis na documentação atual do Gemini.
+A disponibilidade dos modelos e dos parâmetros pode variar conforme a versão da API e a conta. Se uma configuração falhar, o erro aparecerá apenas naquele experimento.
 
 ## Observações importantes
 
@@ -120,4 +131,4 @@ A disponibilidade dos modelos e dos parâmetros pode variar conforme a versão d
 
 ## Personalização
 
-Edite `prompt.py` para ajustar as instruções e prioridades e `schemas.py` para mudar o formato da resposta. Edite `config.py` para testar outros modelos e parâmetros.
+Edite `prompt.py` para ajustar as instruções e prioridades e `schemas.py` para mudar o formato da resposta. Os modelos e parâmetros podem ser alterados diretamente pela tela **Configurações** ou ajustados como padrão em `config.py`.
