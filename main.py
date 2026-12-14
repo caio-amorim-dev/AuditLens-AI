@@ -1203,14 +1203,15 @@ def _render_results_dashboard(results: list[dict], source_name: str, run_id: int
     with hdr_actions:
         act_new, act_save, act_dl = st.columns(3, gap="small")
         with act_new:
-            if show_input:
-                if st.button("Ocultar entrada", icon=":material/expand_less:", width="stretch", type="secondary"):
-                    st.session_state["show_input_panel"] = False
-                    st.rerun()
-            else:
-                if st.button("Nova análise", icon=":material/add:", width="stretch", type="secondary"):
-                    st.session_state["show_input_panel"] = True
-                    st.rerun()
+            if st.button("Nova análise", icon=":material/add:", width="stretch", type="secondary"):
+                st.session_state.pop("results", None)
+                st.session_state.pop("source_name", None)
+                st.session_state.pop("loaded_from_history", None)
+                st.session_state.pop("active_doc_hash", None)
+                if not _is_analysis_running():
+                    st.session_state.pop("analysis_job", None)
+                st.session_state["show_input_panel"] = True
+                st.rerun()
         with act_save:
             if st.button("Salvar", icon=":material/save:", width="stretch", type="secondary"):
                 RESULTS_DIR.mkdir(parents=True, exist_ok=True)
