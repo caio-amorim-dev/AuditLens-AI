@@ -21,8 +21,8 @@ from ui_styles import (
     render_context_cards,
     render_diagnostic_row,
     render_page_header,
-    render_saas_table,
 )
+from theme import apply_native_theme
 
 BASE_DIR = Path(__file__).resolve().parent
 ASSETS_DIR = BASE_DIR / "assets"
@@ -177,7 +177,7 @@ def _render_sidebar() -> None:
         if logo_uri:
             st.markdown(
                 f"""
-                <div style="display:flex; justify-content:center; padding:0.25rem 0 1rem 0; border-bottom:1px solid var(--border); margin-bottom:1rem;">
+                <div class="sidebar-logo-row">
                     <div class="sidebar-logo-wrap">
                         <img src="{logo_uri}" alt="AuditLens AI" style="width:150px; max-width:100%; height:auto; display:block;" />
                     </div>
@@ -455,6 +455,7 @@ def _render_settings_view() -> None:
                 if chosen_theme and new_mode != st.session_state.get("theme_mode"):
                     st.session_state["theme_mode"] = new_mode
                     _save_persisted_settings()
+                    apply_native_theme(new_mode)
                     st.rerun()
 
     st.markdown("<div style='height:0.65rem'></div>", unsafe_allow_html=True)
@@ -779,7 +780,16 @@ def _render_comparison_section(comparison: dict | None, original: str | None, ke
             }
             for line in lines
         ]
-        render_saas_table(rows)
+        st.dataframe(
+            rows,
+            width="stretch",
+            hide_index=True,
+            column_config={
+                "Gerado pela IA": st.column_config.TextColumn(width="large"),
+                "Documento": st.column_config.TextColumn(width="large"),
+                "Justificativa": st.column_config.TextColumn(width="large"),
+            },
+        )
 
     if comparison.get("versao_consolidada"):
         with st.container(border=True, key=f"card_cmp_cons_{key_prefix}"):
@@ -941,10 +951,10 @@ def _render_experiment_tab(result: dict, source_name: str, exp_idx: int, run_id:
 
     st.markdown(
         f"""
-        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.5rem; margin-bottom:0.85rem;">
+        <div class="exp-header">
             <div>
-                <div style="font-size:1.05rem; font-weight:600; color:var(--text);">{html.escape(result['experiment'])}</div>
-                <div style="font-size:0.82rem; color:var(--muted);">Modelo <code>{html.escape(result.get('model', ''))}</code> · Parâmetros: <code>{html.escape(params_str)}</code></div>
+                <div class="exp-title">{html.escape(result['experiment'])}</div>
+                <div class="exp-meta">Modelo <code>{html.escape(result.get('model', ''))}</code> · Parâmetros: <code>{html.escape(params_str)}</code></div>
             </div>
             <span class="status-chip {'status-chip-danger' if result.get('error') else 'status-chip-ok'}">
                 {'✕ Falha na execução' if result.get('error') else f"✓ Concluído em {result.get('duration_seconds', 0):.1f}s"}
@@ -1224,7 +1234,14 @@ def _render_results_dashboard(results: list[dict], source_name: str, run_id: int
         with st.container(border=True, key=f"card_overview_cmp_{run_id}"):
             st.markdown("##### Comparativo entre Experimentos")
             df_cmp = compare_results(results)
-            render_saas_table(df_cmp)
+            st.dataframe(
+                df_cmp,
+                width="stretch",
+                hide_index=True,
+                column_config={
+                    "Tempo (s)": st.column_config.NumberColumn(format="%.1f s"),
+                },
+            )
             st.caption(
                 "**Evidências verificadas**: quantidade de trechos literais citados pela IA que foram confirmados no documento "
                 "(percentuais baixos indicam risco de alucinação ou paráfrase excessiva)."
@@ -1381,7 +1398,11 @@ def run_app() -> None:
         initial_sidebar_state="expanded",
     )
     _init_session_state()
-    inject_saas_styles(theme_mode=st.session_state.get("theme_mode", "light"))
+    theme_mode = st.session_state.get("theme_mode", "light")
+    if apply_native_theme(theme_mode):
+        # O tema nativo só chega ao navegador na próxima execução do script.
+        st.rerun()
+    inject_saas_styles(theme_mode=theme_mode)
     _render_sidebar()
 
     if st.session_state["current_view"] == "settings":

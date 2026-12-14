@@ -1,66 +1,99 @@
-"""Tema corporativo minimalista e componentes visuais para a interface SaaS."""
+"""Estilos dos componentes HTML próprios da interface.
+
+Regra: este arquivo NÃO estiliza componentes nativos do Streamlit (botões, inputs,
+abas, tabelas, toasts, expanders, upload, alertas). Eles recebem as cores do tema
+nativo definido em theme.py. Aqui só ficam layout e os blocos HTML próprios,
+que usam variáveis CSS com uma paleta para cada modo.
+"""
 import html
+
 import streamlit as st
 
-SAAS_CSS = """
-<style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-
-:root {
-    --bg: #F8FAFC;
-    --surface: #FFFFFF;
-    --surface-subtle: #F1F5F9;
-    --border: #E2E8F0;
-    --border-strong: #CBD5E1;
-    --text: #0F172A;
-    --text-secondary: #475569;
-    --muted: #64748B;
-    --primary: #1D4ED8;
-    --primary-hover: #1E40AF;
-    --primary-soft: #EFF6FF;
-    --success: #047857;
-    --success-soft: #ECFDF5;
-    --warn: #B45309;
-    --warn-soft: #FFFBEB;
-    --danger: #BE123C;
-    --danger-soft: #FFF1F2;
+# Paletas dos componentes próprios. Mesmas chaves nos dois modos.
+TOKENS: dict[str, dict[str, str]] = {
+    "light": {
+        "surface": "#FFFFFF",
+        "surface-subtle": "#F1F5F9",
+        "border": "#BCC7D4",
+        "border-strong": "#94A3B8",
+        "text": "#0F172A",
+        "text-secondary": "#334155",
+        "muted": "#5B6B80",
+        "accent": "#1D4ED8",
+        "accent-soft": "#EFF6FF",
+        "accent-border": "#93C5FD",
+        "success-text": "#065F46",
+        "success-bg": "#ECFDF5",
+        "success-border": "#A7F3D0",
+        "warn-text": "#92400E",
+        "warn-bg": "#FFFBEB",
+        "warn-border": "#FDE68A",
+        "danger-text": "#9F1239",
+        "danger-bg": "#FFF1F2",
+        "danger-border": "#FECDD3",
+        "info-text": "#1E40AF",
+        "info-bg": "#EFF6FF",
+        "info-border": "#BFDBFE",
+        "neutral-text": "#334155",
+        "neutral-bg": "#F1F5F9",
+        "neutral-border": "#BCC7D4",
+        "shadow": "0 1px 2px rgba(15, 23, 42, 0.05)",
+        "logo-bg": "transparent",
+    },
+    "dark": {
+        "surface": "#111A2E",
+        "surface-subtle": "#18233A",
+        "border": "#3A4A63",
+        "border-strong": "#52637F",
+        "text": "#E6EDF5",
+        "text-secondary": "#CBD5E1",
+        "muted": "#A3B1C6",
+        "accent": "#7DB3FF",
+        "accent-soft": "#16284A",
+        "accent-border": "#3B82F6",
+        "success-text": "#6EE7B7",
+        "success-bg": "#0E2A24",
+        "success-border": "#1F6B55",
+        "warn-text": "#FCD34D",
+        "warn-bg": "#2E2510",
+        "warn-border": "#7A5E14",
+        "danger-text": "#FDA4AF",
+        "danger-bg": "#341521",
+        "danger-border": "#8A2A43",
+        "info-text": "#A5C8FF",
+        "info-bg": "#16284A",
+        "info-border": "#2F5BA8",
+        "neutral-text": "#CBD5E1",
+        "neutral-bg": "#18233A",
+        "neutral-border": "#3A4A63",
+        "shadow": "0 1px 2px rgba(0, 0, 0, 0.4)",
+        "logo-bg": "#0C1524",
+    },
 }
+
+BASE_CSS = """
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
 html, body, [class*="css"] {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
-.stApp {
-    background-color: var(--bg);
-}
-
-/* Safe top padding so content is never clipped when the sidebar is collapsed */
+/* Layout */
 .block-container {
     padding-top: 3.25rem !important;
     padding-bottom: 3rem !important;
     max-width: 1320px !important;
 }
-
-/* Sidebar */
-section[data-testid="stSidebar"] {
-    background-color: var(--surface);
-    border-right: 1px solid var(--border);
-}
-
 section[data-testid="stSidebar"] .block-container {
     padding-top: 1.5rem !important;
 }
 
-/* Cards (st.container(border=True, key="card_...")) */
-div[data-testid="stVerticalBlockBorderWrapper"],
-div[class*="st-key-card_"] {
-    background-color: var(--surface) !important;
-    border: 1px solid var(--border) !important;
-    border-radius: 10px !important;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+/* Hide "Press Enter to submit/apply" hints (Enter keeps working) */
+div[data-testid="InputInstructions"] {
+    display: none !important;
 }
 
-/* Right-align theme selector inside Appearance card */
+/* Theme selector aligned to the far right of its card */
 div.st-key-theme_toggle_right {
     display: flex !important;
     justify-content: flex-end !important;
@@ -72,95 +105,19 @@ div.st-key-theme_toggle_right [data-testid="stButtonGroup"] {
     margin-left: auto !important;
 }
 
-/* Metric cards */
+/* Metric cards (only box, text colors come from the native theme) */
 div[data-testid="stMetric"] {
     background-color: var(--surface);
     border: 1px solid var(--border);
     border-radius: 10px;
     padding: 0.85rem 1rem;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.02);
+    box-shadow: var(--shadow);
 }
-
-div[data-testid="stMetricLabel"] {
-    font-size: 0.74rem !important;
-    font-weight: 600 !important;
-    color: var(--muted) !important;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-}
-
 div[data-testid="stMetricValue"] {
-    font-size: 1.5rem !important;
-    font-weight: 600 !important;
-    color: var(--text) !important;
     font-variant-numeric: tabular-nums;
 }
 
-/* Buttons */
-button[data-testid="stBaseButton-primary"] {
-    background-color: var(--primary) !important;
-    border: 1px solid var(--primary) !important;
-    border-radius: 8px !important;
-    font-weight: 500 !important;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
-    transition: background-color 0.15s ease, border-color 0.15s ease;
-}
-
-button[data-testid="stBaseButton-primary"]:hover:not(:disabled) {
-    background-color: var(--primary-hover) !important;
-    border-color: var(--primary-hover) !important;
-}
-
-button[data-testid="stBaseButton-secondary"],
-button[data-testid="stBaseButton-tertiary"] {
-    border-radius: 8px !important;
-    font-weight: 500 !important;
-}
-
-/* Tabs */
-button[data-baseweb="tab"] {
-    font-weight: 500 !important;
-    font-size: 0.88rem !important;
-    color: var(--muted) !important;
-    padding: 0.55rem 0.9rem !important;
-}
-
-button[data-baseweb="tab"][aria-selected="true"] {
-    color: var(--text) !important;
-    font-weight: 600 !important;
-}
-
-div[data-baseweb="tab-highlight"] {
-    background-color: var(--primary) !important;
-    height: 2px !important;
-}
-
-/* Expanders */
-details[data-testid="stExpander"] {
-    background-color: var(--surface);
-    border: 1px solid var(--border) !important;
-    border-radius: 8px !important;
-}
-
-/* File uploader */
-section[data-testid="stFileUploaderDropzone"] {
-    background-color: #F8FAFC !important;
-    border: 1.5px dashed var(--border-strong) !important;
-    border-radius: 10px !important;
-    padding: 1.2rem !important;
-}
-
-/* Hide "Press Enter to submit form" / "Press Enter to apply" hints while keeping Enter active */
-div[data-testid="InputInstructions"] {
-    display: none !important;
-}
-
-section[data-testid="stFileUploaderDropzone"]:hover {
-    border-color: var(--primary) !important;
-    background-color: var(--primary-soft) !important;
-}
-
-/* Editorial Light Page Header */
+/* Page header */
 .page-header {
     padding-bottom: 1rem;
     margin-bottom: 1.25rem;
@@ -180,6 +137,7 @@ section[data-testid="stFileUploaderDropzone"]:hover {
     color: var(--text);
     letter-spacing: -0.025em;
     margin: 0;
+    padding: 0 !important;
     line-height: 1.25;
 }
 .page-subtitle {
@@ -189,7 +147,19 @@ section[data-testid="stFileUploaderDropzone"]:hover {
     line-height: 1.45;
 }
 
-/* Sidebar Brand (clean monochrome typographic mark) */
+/* Sidebar */
+.sidebar-logo-row {
+    display: flex;
+    justify-content: center;
+    padding: 0.25rem 0 1rem 0;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 1rem;
+}
+.sidebar-logo-wrap {
+    background: var(--logo-bg);
+    border-radius: 10px;
+    padding: 0.35rem 0.5rem;
+}
 .sidebar-brand {
     display: flex;
     align-items: center;
@@ -202,11 +172,10 @@ section[data-testid="stFileUploaderDropzone"]:hover {
     width: 30px;
     height: 30px;
     border-radius: 7px;
-    background-color: var(--text);
+    background-color: var(--accent-border);
     color: #FFFFFF;
     font-size: 0.78rem;
     font-weight: 700;
-    letter-spacing: -0.02em;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -216,7 +185,6 @@ section[data-testid="stFileUploaderDropzone"]:hover {
     font-size: 0.92rem;
     font-weight: 600;
     color: var(--text);
-    letter-spacing: -0.015em;
     margin: 0;
     line-height: 1.2;
 }
@@ -225,7 +193,6 @@ section[data-testid="stFileUploaderDropzone"]:hover {
     color: var(--muted);
     margin: 0.1rem 0 0 0;
 }
-
 .sidebar-section-label {
     font-size: 0.7rem;
     font-weight: 600;
@@ -235,7 +202,7 @@ section[data-testid="stFileUploaderDropzone"]:hover {
     margin: 1.05rem 0 0.45rem 0;
 }
 
-/* Status Chips */
+/* Status chips */
 .status-chip {
     display: inline-flex;
     align-items: center;
@@ -244,14 +211,16 @@ section[data-testid="stFileUploaderDropzone"]:hover {
     font-weight: 500;
     padding: 0.22rem 0.6rem;
     border-radius: 6px;
+    border: 1px solid transparent;
+    white-space: nowrap;
 }
-.status-chip-ok { background: var(--success-soft); color: var(--success); border: 1px solid #A7F3D0; }
-.status-chip-warn { background: var(--warn-soft); color: var(--warn); border: 1px solid #FDE68A; }
-.status-chip-danger { background: var(--danger-soft); color: var(--danger); border: 1px solid #FECDD3; }
-.status-chip-info { background: var(--primary-soft); color: var(--primary); border: 1px solid #BFDBFE; }
-.status-chip-neutral { background: var(--surface-subtle); color: var(--text-secondary); border: 1px solid var(--border); }
+.status-chip-ok { background: var(--success-bg); color: var(--success-text); border-color: var(--success-border); }
+.status-chip-warn { background: var(--warn-bg); color: var(--warn-text); border-color: var(--warn-border); }
+.status-chip-danger { background: var(--danger-bg); color: var(--danger-text); border-color: var(--danger-border); }
+.status-chip-info { background: var(--info-bg); color: var(--info-text); border-color: var(--info-border); }
+.status-chip-neutral { background: var(--neutral-bg); color: var(--neutral-text); border-color: var(--neutral-border); }
 
-/* Section headers inside cards */
+/* Section headings inside cards */
 .section-eyebrow {
     font-size: 0.7rem;
     font-weight: 600;
@@ -273,8 +242,41 @@ section[data-testid="stFileUploaderDropzone"]:hover {
     margin: 0 0 0.85rem 0;
     line-height: 1.45;
 }
+.section-desc code {
+    color: var(--text);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 0.05rem 0.3rem;
+}
 
-/* Compact model summary row on Home */
+/* Experiment header */
+.exp-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.85rem;
+}
+.exp-title {
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--text);
+}
+.exp-meta {
+    font-size: 0.82rem;
+    color: var(--muted);
+}
+.exp-meta code {
+    color: var(--text);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 0.05rem 0.3rem;
+}
+
+/* Active configuration list (Home) */
 .model-summary-item {
     display: flex;
     justify-content: space-between;
@@ -298,7 +300,38 @@ section[data-testid="stFileUploaderDropzone"]:hover {
     font-variant-numeric: tabular-nums;
 }
 
-/* Context Banner (Objeto & Objetivo) */
+/* Document ready bar */
+.doc-ready-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.85rem;
+    flex-wrap: wrap;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.72rem 0.95rem;
+    margin: 0.85rem 0;
+}
+.doc-ready-main {
+    min-width: 0;
+    flex: 1 1 240px;
+}
+.doc-ready-name {
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--text);
+    line-height: 1.35;
+    word-break: break-word;
+}
+.doc-ready-meta {
+    font-size: 0.77rem;
+    color: var(--muted);
+    margin-top: 0.18rem;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Context cards (Objeto & Objetivo) */
 .context-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
@@ -308,7 +341,7 @@ section[data-testid="stFileUploaderDropzone"]:hover {
 .context-card {
     background: var(--surface);
     border: 1px solid var(--border);
-    border-left: 3px solid var(--primary);
+    border-left: 3px solid var(--accent);
     border-radius: 8px;
     padding: 0.85rem 1rem;
 }
@@ -326,7 +359,7 @@ section[data-testid="stFileUploaderDropzone"]:hover {
     line-height: 1.48;
 }
 
-/* Diagnostic item */
+/* Diagnostic rows */
 .diag-row {
     background: var(--surface);
     border: 1px solid var(--border);
@@ -360,6 +393,11 @@ section[data-testid="stFileUploaderDropzone"]:hover {
     padding: 0.9rem 1.05rem;
     margin-bottom: 0.7rem;
 }
+.cmp-index {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--muted);
+}
 .cmp-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -370,7 +408,7 @@ section[data-testid="stFileUploaderDropzone"]:hover {
     .cmp-grid { grid-template-columns: 1fr; }
 }
 .cmp-box {
-    background: #F8FAFC;
+    background: var(--surface-subtle);
     border: 1px solid var(--border);
     border-radius: 8px;
     padding: 0.68rem 0.82rem;
@@ -379,8 +417,8 @@ section[data-testid="stFileUploaderDropzone"]:hover {
     line-height: 1.45;
 }
 .cmp-box-winner {
-    background: var(--primary-soft);
-    border-color: #93C5FD;
+    background: var(--accent-soft);
+    border-color: var(--accent-border);
 }
 .cmp-box-label {
     font-size: 0.68rem;
@@ -397,11 +435,15 @@ section[data-testid="stFileUploaderDropzone"]:hover {
     font-size: 0.82rem;
     color: var(--text-secondary);
 }
+.cmp-just strong {
+    color: var(--text);
+}
 
-/* Intro Callout */
+/* Intro callout */
 .intro-callout {
     background: var(--surface-subtle);
-    border-left: 3px solid var(--primary);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
     border-radius: 6px;
     padding: 0.7rem 0.95rem;
     font-size: 0.9rem;
@@ -410,78 +452,7 @@ section[data-testid="stFileUploaderDropzone"]:hover {
     margin-bottom: 0.85rem;
 }
 
-/* Document ready summary bar */
-.doc-ready-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.85rem;
-    flex-wrap: wrap;
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 0.72rem 0.95rem;
-    margin: 0.85rem 0 0.85rem 0;
-}
-.doc-ready-main {
-    min-width: 0;
-    flex: 1 1 240px;
-}
-.doc-ready-name {
-    font-size: 0.86rem;
-    font-weight: 600;
-    color: var(--text);
-    line-height: 1.35;
-    word-break: break-word;
-}
-.doc-ready-meta {
-    font-size: 0.77rem;
-    color: var(--muted);
-    margin-top: 0.18rem;
-    font-variant-numeric: tabular-nums;
-}
-
-/* Tokenized SaaS Table (auto-adapts to Light & Dark modes) */
-.saas-table-wrap {
-    width: 100%;
-    overflow-x: auto;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--surface);
-}
-table.saas-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.84rem;
-    color: var(--text);
-}
-table.saas-table thead th {
-    background: var(--surface-subtle);
-    color: var(--muted);
-    font-size: 0.72rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    text-align: left;
-    padding: 0.65rem 0.85rem;
-    border-bottom: 1px solid var(--border);
-    white-space: nowrap;
-}
-table.saas-table tbody td {
-    padding: 0.7rem 0.85rem;
-    border-bottom: 1px solid var(--border);
-    color: var(--text);
-    vertical-align: top;
-    line-height: 1.45;
-}
-table.saas-table tbody tr:last-child td {
-    border-bottom: none;
-}
-table.saas-table tbody tr:hover td {
-    background: var(--surface-subtle);
-}
-
-/* Empty State */
+/* Empty state */
 .empty-state {
     background: var(--surface);
     border: 1px dashed var(--border-strong);
@@ -500,317 +471,23 @@ table.saas-table tbody tr:hover td {
     color: var(--muted);
     margin: 0;
 }
-</style>
-"""
-
-
-DARK_CSS = """
-<style>
-:root {
-    --bg: #080E1A;
-    --surface: #111827;
-    --surface-sidebar: #0C1524;
-    --surface-subtle: #1E293B;
-    --border: #334155;
-    --border-strong: #475569;
-    --text: #F8FAFC;
-    --text-secondary: #CBD5E1;
-    --muted: #94A3B8;
-    --primary: #3B82F6;
-    --primary-hover: #2563EB;
-    --primary-soft: rgba(59, 130, 246, 0.16);
-    --success: #34D399;
-    --success-soft: rgba(16, 185, 129, 0.15);
-    --warn: #FBBF24;
-    --warn-soft: rgba(245, 158, 11, 0.15);
-    --danger: #FB7185;
-    --danger-soft: rgba(244, 63, 94, 0.15);
-}
-
-.stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {
-    background-color: var(--bg) !important;
-    color: var(--text) !important;
-}
-
-/* Sidebar matches exact dark logo background (#0C1524) */
-section[data-testid="stSidebar"] {
-    background-color: var(--surface-sidebar) !important;
-    border-right: 1px solid var(--border) !important;
-}
-
-section[data-testid="stSidebar"] * {
+.empty-state-sub strong {
     color: var(--text);
 }
-
-/* Typography (avoid overriding buttons/badges/segmented controls) */
-.stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp h5, .stApp h6,
-[data-testid="stMarkdownContainer"] p,
-[data-testid="stMarkdownContainer"] li,
-[data-testid="stWidgetLabel"] p,
-[data-testid="stWidgetLabel"] label {
-    color: var(--text) !important;
-}
-
-[data-testid="stCaptionContainer"],
-[data-testid="stCaptionContainer"] p {
-    color: var(--muted) !important;
-}
-
-/* Cards, Metrics, Expanders, Dividers — crisp visible borders */
-div[data-testid="stVerticalBlockBorderWrapper"],
-div[class*="st-key-card_"],
-div[data-testid="stMetric"],
-details[data-testid="stExpander"] {
-    background-color: var(--surface) !important;
-    border: 1px solid var(--border) !important;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35) !important;
-}
-
-details[data-testid="stExpander"] summary,
-details[data-testid="stExpander"] summary * {
-    color: var(--text) !important;
-}
-
-hr, .page-header {
-    border-color: var(--border) !important;
-}
-
-/* Segmented controls & Pills (React Aria ToggleButtonGroup in Streamlit 1.68) */
-div[data-testid="stButtonGroup"] {
-    background-color: transparent !important;
-}
-
-div[data-testid="stButtonGroup"] button[data-variant="segmented_control"],
-div[data-testid="stButtonGroup"] button[data-variant="pills"],
-button[data-testid="stBaseButton-segmented_control"],
-button[data-testid="stBaseButton-pills"] {
-    background-color: #0F172A !important;
-    color: #94A3B8 !important;
-    border-color: var(--border-strong) !important;
-}
-
-div[data-testid="stButtonGroup"] button[data-variant="segmented_control"] *,
-div[data-testid="stButtonGroup"] button[data-variant="pills"] *,
-button[data-testid="stBaseButton-segmented_control"] *,
-button[data-testid="stBaseButton-pills"] * {
-    color: #94A3B8 !important;
-}
-
-div[data-testid="stButtonGroup"] button[data-variant="segmented_control"]:hover,
-div[data-testid="stButtonGroup"] button[data-variant="pills"]:hover,
-button[data-testid="stBaseButton-segmented_control"]:hover,
-button[data-testid="stBaseButton-pills"]:hover {
-    background-color: #1E293B !important;
-    color: #F8FAFC !important;
-}
-
-div[data-testid="stButtonGroup"] button[data-variant="segmented_control"]:hover *,
-div[data-testid="stButtonGroup"] button[data-variant="pills"]:hover *,
-button[data-testid="stBaseButton-segmented_control"]:hover *,
-button[data-testid="stBaseButton-pills"]:hover * {
-    color: #F8FAFC !important;
-}
-
-div[data-testid="stButtonGroup"] button[data-selected="true"],
-div[data-testid="stButtonGroup"] button[aria-pressed="true"],
-button[data-testid="stBaseButton-segmented_controlActive"],
-button[data-testid="stBaseButton-pillsActive"] {
-    background-color: #1D4ED8 !important;
-    color: #FFFFFF !important;
-    border-color: #3B82F6 !important;
-    font-weight: 600 !important;
-}
-
-div[data-testid="stButtonGroup"] button[data-selected="true"] *,
-div[data-testid="stButtonGroup"] button[aria-pressed="true"] *,
-button[data-testid="stBaseButton-segmented_controlActive"] *,
-button[data-testid="stBaseButton-pillsActive"] * {
-    color: #FFFFFF !important;
-}
-
-/* Inputs, textareas, password eye button & selectboxes */
-input, textarea,
-div[data-baseweb="input"],
-div[data-baseweb="input"] > div,
-div[data-baseweb="base-input"],
-div[data-baseweb="select"] > div {
-    background-color: var(--surface-subtle) !important;
-    color: var(--text) !important;
-    border-color: var(--border-strong) !important;
-}
-
-/* Remove white background from password show/hide button & select chevron */
-div[data-baseweb="input"] button,
-div[data-baseweb="base-input"] button,
-div[data-baseweb="select"] > div > div {
-    background-color: transparent !important;
-    color: var(--text-secondary) !important;
-}
-
-div[data-baseweb="input"] button svg,
-div[data-baseweb="base-input"] button svg,
-div[data-baseweb="select"] svg {
-    fill: var(--text-secondary) !important;
-    color: var(--text-secondary) !important;
-}
-
-input::placeholder, textarea::placeholder {
-    color: var(--muted) !important;
-    opacity: 1 !important;
-}
-
-div[data-baseweb="select"] span,
-div[data-baseweb="select"] div {
-    color: var(--text) !important;
-}
-
-/* Dropdown menus & Popovers */
-div[data-baseweb="popover"] > div,
-div[data-testid="stPopoverBody"],
-ul[data-baseweb="menu"],
-ul[role="listbox"] {
-    background-color: var(--surface-subtle) !important;
-    color: var(--text) !important;
-    border: 1px solid var(--border-strong) !important;
-}
-
-li[data-baseweb="menu-item"],
-li[role="option"] {
-    background-color: transparent !important;
-    color: var(--text) !important;
-}
-
-li[data-baseweb="menu-item"]:hover,
-li[role="option"]:hover,
-li[role="option"][aria-selected="true"] {
-    background-color: #293548 !important;
-    color: #FFFFFF !important;
-}
-
-/* Buttons */
-button[data-testid="stBaseButton-primary"] {
-    background-color: #1D4ED8 !important;
-    border-color: #3B82F6 !important;
-    color: #FFFFFF !important;
-}
-button[data-testid="stBaseButton-primary"] * {
-    color: #FFFFFF !important;
-}
-button[data-testid="stBaseButton-primary"]:disabled {
-    background-color: #1E293B !important;
-    border-color: var(--border) !important;
-    color: var(--muted) !important;
-    opacity: 0.75 !important;
-}
-button[data-testid="stBaseButton-primary"]:disabled * {
-    color: var(--muted) !important;
-}
-
-button[data-testid="stBaseButton-secondary"] {
-    background-color: var(--surface-subtle) !important;
-    color: var(--text) !important;
-    border: 1px solid var(--border-strong) !important;
-}
-button[data-testid="stBaseButton-secondary"] * {
-    color: var(--text) !important;
-}
-button[data-testid="stBaseButton-secondary"]:hover:not(:disabled) {
-    background-color: #293548 !important;
-    border-color: #64748B !important;
-}
-
-/* Tabs */
-button[data-baseweb="tab"] {
-    color: var(--muted) !important;
-}
-button[data-baseweb="tab"][aria-selected="true"] {
-    color: var(--text) !important;
-}
-
-/* File uploader */
-section[data-testid="stFileUploaderDropzone"] {
-    background-color: var(--surface-subtle) !important;
-    border: 1.5px dashed var(--border-strong) !important;
-    color: var(--text) !important;
-}
-section[data-testid="stFileUploaderDropzone"]:hover {
-    background-color: #253349 !important;
-    border-color: var(--primary) !important;
-}
-section[data-testid="stFileUploaderDropzone"] span,
-section[data-testid="stFileUploaderDropzone"] div,
-div[data-testid="stFileUploaderDropzoneInstructions"] span {
-    color: var(--text-secondary) !important;
-}
-section[data-testid="stFileUploaderDropzone"] small,
-div[data-testid="stFileUploaderDropzoneInstructions"] small {
-    color: var(--muted) !important;
-}
-div[data-testid="stFileUploaderFile"] * {
-    color: var(--text) !important;
-}
-
-/* Progress bar & Status */
-div[data-testid="stProgress"] p,
-div[data-testid="stStatusWidget"] * {
-    color: var(--text) !important;
-}
-
-/* Alerts (st.info, st.warning, st.success, st.error) */
-div[data-testid="stAlertContainer"] {
-    background-color: #172033 !important;
-    border: 1px solid var(--border-strong) !important;
-    border-left: 3.5px solid #3B82F6 !important;
-    border-radius: 8px !important;
-    color: var(--text) !important;
-}
-div[data-testid="stAlertContainer"] * {
-    color: var(--text) !important;
-}
-div[data-testid="stAlert"] {
-    border: none !important;
-}
-div[data-testid="stDataFrame"] {
-    border: 1px solid var(--border) !important;
-    border-radius: 8px;
-}
-
-/* Code blocks & JSON viewer */
-pre, code, div[data-testid="stCode"],
-div[data-testid="stJson"],
-div[data-testid="stJson"] * {
-    background-color: #0F172A !important;
-    color: #E2E8F0 !important;
-}
-
-.cmp-box {
-    background: var(--surface-subtle) !important;
-    border-color: var(--border-strong) !important;
-}
-.cmp-box-winner {
-    background: rgba(59, 130, 246, 0.14) !important;
-    border-color: #3B82F6 !important;
-}
-.status-chip-ok { border-color: rgba(52, 211, 153, 0.35) !important; }
-.status-chip-warn { border-color: rgba(251, 191, 36, 0.35) !important; }
-.status-chip-danger { border-color: rgba(251, 113, 133, 0.35) !important; }
-.status-chip-info { border-color: rgba(96, 165, 250, 0.35) !important; }
-.status-chip-neutral { background: var(--surface-subtle) !important; color: var(--text-secondary) !important; border-color: var(--border-strong) !important; }
-
-/* Dark logo blends seamlessly with dark sidebar (#0C1524) */
-.sidebar-logo-wrap {
-    background: #0C1524;
-    border-radius: 10px;
-    padding: 0.4rem 0.6rem;
-}
-</style>
 """
+
+
+def _tokens_css(mode: str) -> str:
+    tokens = TOKENS.get(mode, TOKENS["light"])
+    lines = "\n".join(f"    --{name}: {value};" for name, value in tokens.items())
+    return f":root {{\n{lines}\n}}"
 
 
 def inject_saas_styles(theme_mode: str = "light") -> None:
-    st.markdown(SAAS_CSS, unsafe_allow_html=True)
-    if theme_mode == "dark":
-        st.markdown(DARK_CSS, unsafe_allow_html=True)
+    st.markdown(
+        f"<style>\n{_tokens_css(theme_mode)}\n{BASE_CSS}\n</style>",
+        unsafe_allow_html=True,
+    )
 
 
 def render_page_header(breadcrumb: str, title: str, subtitle: str) -> None:
@@ -886,7 +563,7 @@ def render_comparison_card(index: int, line: dict) -> None:
         f"""
         <div class="cmp-card">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem;">
-                <span style="font-size:0.76rem; font-weight:600; color:var(--muted);">PONTO #{index}</span>
+                <span class="cmp-index">PONTO #{index}</span>
                 <span class="status-chip {chip_cls}">{html.escape(chip_label)}</span>
             </div>
             <div class="cmp-grid">
@@ -900,52 +577,6 @@ def render_comparison_card(index: int, line: dict) -> None:
                 </div>
             </div>
             <div class="cmp-just"><strong>Justificativa:</strong> {just}</div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-
-def render_saas_table(data) -> None:
-    """Renderiza uma tabela HTML responsiva usando variáveis CSS (funciona em Claro e Escuro)."""
-    if hasattr(data, "to_dict"):
-        records = data.to_dict(orient="records")
-        columns = list(data.columns)
-    elif isinstance(data, list) and data:
-        records = data
-        columns = list(data[0].keys())
-    else:
-        st.caption("Sem dados para exibir.")
-        return
-
-    ths = "".join(f"<th>{html.escape(str(col))}</th>" for col in columns)
-    body_rows = []
-    for row in records:
-        tds = []
-        for col in columns:
-            val = row.get(col, "—")
-            if col == "Tempo (s)" and isinstance(val, (int, float)):
-                val_str = f"{val:.1f} s"
-            elif val is None or val == "":
-                val_str = "—"
-            else:
-                val_str = str(val)
-
-            if col == "Status":
-                cls = "status-chip-danger" if val_str.lower() == "erro" else "status-chip-ok"
-                cell_html = f'<span class="status-chip {cls}">{html.escape(val_str)}</span>'
-            else:
-                cell_html = html.escape(val_str)
-            tds.append(f"<td>{cell_html}</td>")
-        body_rows.append(f"<tr>{''.join(tds)}</tr>")
-
-    st.markdown(
-        f"""
-        <div class="saas-table-wrap">
-            <table class="saas-table">
-                <thead><tr>{ths}</tr></thead>
-                <tbody>{''.join(body_rows)}</tbody>
-            </table>
         </div>
         """,
         unsafe_allow_html=True,

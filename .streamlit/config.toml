@@ -2,9 +2,23 @@
 base = "light"
 primaryColor = "#1D4ED8"
 backgroundColor = "#F8FAFC"
-secondaryBackgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#EEF2F7"
 textColor = "#0F172A"
+linkColor = "#1D4ED8"
+borderColor = "#BCC7D4"
+showWidgetBorder = true
+dataframeBorderColor = "#BCC7D4"
+dataframeHeaderBackgroundColor = "#EEF2F7"
+dataframeHeaderTextColor = "#334155"
+codeBackgroundColor = "#EEF2F7"
+codeTextColor = "#0F172A"
 font = "sans serif"
+
+[theme.sidebar]
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#EEF2F7"
+textColor = "#0F172A"
+borderColor = "#BCC7D4"
 
 [client]
 toolbarMode = "minimal"
