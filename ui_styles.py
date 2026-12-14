@@ -82,10 +82,14 @@ html, body, [class*="css"] {
 .block-container {
     padding-top: 3.25rem !important;
     padding-bottom: 3rem !important;
-    max-width: 1320px !important;
+    padding-left: 2.25rem !important;
+    padding-right: 2.25rem !important;
+    max-width: 1680px !important;
 }
 section[data-testid="stSidebar"] .block-container {
     padding-top: 1.5rem !important;
+    padding-left: 1rem !important;
+    padding-right: 1rem !important;
 }
 
 /* Hide "Press Enter to submit/apply" hints (Enter keeps working) */
@@ -105,16 +109,29 @@ div.st-key-theme_toggle_right [data-testid="stButtonGroup"] {
     margin-left: auto !important;
 }
 
-/* Metric cards (only box, text colors come from the native theme) */
+/* Metric cards — uniform height across all 4 cards */
 div[data-testid="stMetric"] {
     background-color: var(--surface);
     border: 1px solid var(--border);
     border-radius: 10px;
-    padding: 0.85rem 1rem;
+    padding: 0.85rem 1.05rem;
+    min-height: 112px;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
     box-shadow: var(--shadow);
 }
 div[data-testid="stMetricValue"] {
+    font-size: 1.45rem !important;
+    line-height: 1.25 !important;
     font-variant-numeric: tabular-nums;
+}
+div[data-testid="stMetricLabel"] p {
+    font-size: 0.84rem !important;
+}
+div[data-testid="stMetricDelta"] {
+    font-size: 0.82rem !important;
 }
 
 /* Page header */
@@ -207,9 +224,9 @@ div[data-testid="stMetricValue"] {
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-    font-size: 0.74rem;
+    font-size: 0.78rem;
     font-weight: 500;
-    padding: 0.22rem 0.6rem;
+    padding: 0.24rem 0.65rem;
     border-radius: 6px;
     border: 1px solid transparent;
     white-space: nowrap;
@@ -222,7 +239,7 @@ div[data-testid="stMetricValue"] {
 
 /* Section headings inside cards */
 .section-eyebrow {
-    font-size: 0.7rem;
+    font-size: 0.75rem;
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.06em;
@@ -230,17 +247,17 @@ div[data-testid="stMetricValue"] {
     margin-bottom: 0.2rem;
 }
 .section-heading {
-    font-size: 1.02rem;
+    font-size: 1.08rem;
     font-weight: 600;
     color: var(--text);
-    margin: 0 0 0.2rem 0;
+    margin: 0 0 0.22rem 0;
     letter-spacing: -0.015em;
 }
 .section-desc {
-    font-size: 0.84rem;
+    font-size: 0.9rem;
     color: var(--muted);
-    margin: 0 0 0.85rem 0;
-    line-height: 1.45;
+    margin: 0 0 0.9rem 0;
+    line-height: 1.48;
 }
 .section-desc code {
     color: var(--text);
@@ -282,9 +299,9 @@ div[data-testid="stMetricValue"] {
     justify-content: space-between;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.52rem 0;
+    padding: 0.56rem 0;
     border-bottom: 1px solid var(--border);
-    font-size: 0.82rem;
+    font-size: 0.88rem;
 }
 .model-summary-item:last-child {
     border-bottom: none;
@@ -295,7 +312,7 @@ div[data-testid="stMetricValue"] {
     color: var(--text);
 }
 .model-summary-meta {
-    font-size: 0.75rem;
+    font-size: 0.8rem;
     color: var(--muted);
     font-variant-numeric: tabular-nums;
 }
@@ -310,7 +327,7 @@ div[data-testid="stMetricValue"] {
     background: var(--surface-subtle);
     border: 1px solid var(--border);
     border-radius: 8px;
-    padding: 0.72rem 0.95rem;
+    padding: 0.78rem 1rem;
     margin: 0.85rem 0;
 }
 .doc-ready-main {
@@ -318,45 +335,48 @@ div[data-testid="stMetricValue"] {
     flex: 1 1 240px;
 }
 .doc-ready-name {
-    font-size: 0.86rem;
+    font-size: 0.92rem;
     font-weight: 600;
     color: var(--text);
-    line-height: 1.35;
+    line-height: 1.38;
     word-break: break-word;
 }
 .doc-ready-meta {
-    font-size: 0.77rem;
+    font-size: 0.82rem;
     color: var(--muted);
-    margin-top: 0.18rem;
+    margin-top: 0.2rem;
     font-variant-numeric: tabular-nums;
 }
 
-/* Context cards (Objeto & Objetivo) */
+/* Context cards (Objeto & Objetivo) — exact 50/50 grid matching columns below */
 .context-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    gap: 0.85rem;
-    margin-bottom: 1.1rem;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+    margin-bottom: 1.15rem;
+}
+@media (max-width: 768px) {
+    .context-grid { grid-template-columns: 1fr; }
 }
 .context-card {
     background: var(--surface);
     border: 1px solid var(--border);
     border-left: 3px solid var(--accent);
     border-radius: 8px;
-    padding: 0.85rem 1rem;
+    padding: 0.9rem 1.05rem;
 }
 .context-card-label {
-    font-size: 0.7rem;
+    font-size: 0.75rem;
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.05em;
     color: var(--muted);
-    margin-bottom: 0.28rem;
+    margin-bottom: 0.3rem;
 }
 .context-card-body {
-    font-size: 0.88rem;
+    font-size: 0.94rem;
     color: var(--text);
-    line-height: 1.48;
+    line-height: 1.5;
 }
 
 /* Diagnostic rows */
@@ -364,25 +384,25 @@ div[data-testid="stMetricValue"] {
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 8px;
-    padding: 0.62rem 0.82rem;
-    margin-bottom: 0.45rem;
+    padding: 0.7rem 0.9rem;
+    margin-bottom: 0.5rem;
 }
 .diag-row-top {
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: 0.5rem;
-    margin-bottom: 0.2rem;
+    margin-bottom: 0.24rem;
 }
 .diag-title {
-    font-size: 0.86rem;
+    font-size: 0.92rem;
     font-weight: 600;
     color: var(--text);
 }
 .diag-obs {
-    font-size: 0.8rem;
+    font-size: 0.86rem;
     color: var(--muted);
-    line-height: 1.42;
+    line-height: 1.45;
 }
 
 /* Comparison cards */
@@ -411,28 +431,28 @@ div[data-testid="stMetricValue"] {
     background: var(--surface-subtle);
     border: 1px solid var(--border);
     border-radius: 8px;
-    padding: 0.68rem 0.82rem;
-    font-size: 0.85rem;
+    padding: 0.75rem 0.9rem;
+    font-size: 0.91rem;
     color: var(--text);
-    line-height: 1.45;
+    line-height: 1.48;
 }
 .cmp-box-winner {
     background: var(--accent-soft);
     border-color: var(--accent-border);
 }
 .cmp-box-label {
-    font-size: 0.68rem;
+    font-size: 0.73rem;
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.05em;
     color: var(--muted);
-    margin-bottom: 0.25rem;
+    margin-bottom: 0.28rem;
 }
 .cmp-just {
-    margin-top: 0.55rem;
-    padding-top: 0.5rem;
+    margin-top: 0.6rem;
+    padding-top: 0.55rem;
     border-top: 1px solid var(--border);
-    font-size: 0.82rem;
+    font-size: 0.88rem;
     color: var(--text-secondary);
 }
 .cmp-just strong {

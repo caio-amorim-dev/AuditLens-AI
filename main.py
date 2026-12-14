@@ -1053,7 +1053,7 @@ def _render_experiment_tab(result: dict, source_name: str, exp_idx: int, run_id:
     with sub_summary:
         render_context_cards(data.get("objeto_da_auditoria", ""), data.get("objetivo", ""))
 
-        col_left, col_right = st.columns([7, 5], gap="large")
+        col_left, col_right = st.columns(2, gap="medium")
 
         with col_left:
             st.markdown("##### Resultados Esperados Gerados")
@@ -1137,7 +1137,7 @@ def _render_experiment_tab(result: dict, source_name: str, exp_idx: int, run_id:
                     )
 
         st.markdown("<div style='height:0.65rem'></div>", unsafe_allow_html=True)
-        col_inc, col_obs = st.columns(2, gap="large")
+        col_inc, col_obs = st.columns(2, gap="medium")
         with col_inc:
             with st.container(border=True, key=f"card_inc_{run_id}_{exp_idx}"):
                 st.markdown("##### Possíveis Inconsistências")
