@@ -244,6 +244,32 @@ def _render_sidebar() -> None:
                 st.rerun()
 
 
+@st.dialog("Confirmar exclusão")
+def _confirm_delete_saved_analysis(file_path: Path, display_name: str) -> None:
+    st.markdown(f"Tem certeza que deseja excluir **{display_name}**?")
+    st.caption(f"Arquivo: `{file_path.name}` · Esta ação não pode ser desfeita.")
+    col_cancel, col_confirm = st.columns(2)
+    with col_cancel:
+        if st.button("Cancelar", width="stretch", type="secondary", key="confirm_del_cancel"):
+            st.rerun()
+    with col_confirm:
+        if st.button(
+            "Excluir",
+            icon=":material/delete:",
+            width="stretch",
+            type="primary",
+            key="confirm_del_ok",
+        ):
+            try:
+                file_path.unlink(missing_ok=True)
+                if st.session_state.get("loaded_from_history") == file_path.name:
+                    st.session_state.pop("loaded_from_history", None)
+                st.toast(f"Análise removida: {file_path.name}", icon=":material/delete:")
+                st.rerun()
+            except Exception as exc:
+                st.error(f"Não foi possível excluir: {exc}")
+
+
 def _render_history_view() -> None:
     hdr_col, btn_col = st.columns([4, 1.2], vertical_alignment="bottom")
     with hdr_col:
@@ -270,7 +296,7 @@ def _render_history_view() -> None:
             <div class="empty-state">
                 <div class="empty-state-title">Nenhuma análise salva encontrada</div>
                 <p class="empty-state-sub">
-                    Após executar uma análise na página inicial, clique em <strong>Salvar em resultados/</strong> para arquivá-la aqui.
+                    Após executar uma análise na página inicial, clique em <strong>Salvar</strong> para arquivá-la aqui.
                 </p>
             </div>
             """,
@@ -347,14 +373,12 @@ def _render_history_view() -> None:
                     width="stretch",
                     key=f"hist_del_{idx}",
                 ):
-                    try:
-                        file_path.unlink(missing_ok=True)
-                        if st.session_state.get("loaded_from_history") == file_path.name:
-                            st.session_state.pop("loaded_from_history", None)
-                        st.toast(f"Arquivo removido: {file_path.name}", icon=":material/delete:")
-                        st.rerun()
-                    except Exception as exc:
-                        st.error(f"Não foi possível excluir: {exc}")
+                    display_label = (
+                        (payload.get("arquivo_origem") or file_path.name)
+                        if isinstance(payload, dict)
+                        else file_path.name
+                    )
+                    _confirm_delete_saved_analysis(file_path, display_label)
 
 
 def _render_settings_view() -> None:
@@ -1175,7 +1199,7 @@ def _render_results_dashboard(results: list[dict], source_name: str, run_id: int
             unsafe_allow_html=True,
         )
     with hdr_right1:
-        if st.button("Salvar em resultados/", icon=":material/save:", width="stretch", type="secondary"):
+        if st.button("Salvar", icon=":material/save:", width="stretch", type="secondary"):
             RESULTS_DIR.mkdir(parents=True, exist_ok=True)
             stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             target_path = RESULTS_DIR / f"{stamp}_{_slugify(source_name)}.json"
@@ -1183,7 +1207,7 @@ def _render_results_dashboard(results: list[dict], source_name: str, run_id: int
             st.toast(f"Salvo em resultados/{target_path.name}", icon=":material/save:")
     with hdr_right2:
         st.download_button(
-            "Baixar JSON completo",
+            "Baixar JSON",
             icon=":material/download:",
             data=output_json_str,
             file_name=f"resultados_{_slugify(source_name)}.json",
