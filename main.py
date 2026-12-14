@@ -114,9 +114,12 @@ def _load_persisted_settings() -> dict:
 def _save_persisted_settings() -> None:
     try:
         USER_SETTINGS_PATH.parent.mkdir(parents=True, exist_ok=True)
+        current_key = st.session_state.get("api_key", "").strip()
+        default_key = st.session_state.get("api_default_key", "")
         payload = {
             "theme_mode": st.session_state.get("theme_mode", "light"),
             "experiments_config": st.session_state.get("experiments_config", copy.deepcopy(EXPERIMENTS)),
+            "api_key": current_key if current_key != default_key else "",
         }
         USER_SETTINGS_PATH.write_text(
             json.dumps(payload, ensure_ascii=False, indent=2),
@@ -126,11 +129,17 @@ def _save_persisted_settings() -> None:
         pass
 
 
+def _set_view(view: str) -> None:
+    st.session_state["current_view"] = view
+    st.query_params["page"] = view
+
+
 def _init_session_state() -> None:
     persisted = _load_persisted_settings()
 
     if "current_view" not in st.session_state:
-        st.session_state["current_view"] = "analysis"
+        qp_view = st.query_params.get("page", "analysis")
+        st.session_state["current_view"] = qp_view if qp_view in ("analysis", "history", "settings") else "analysis"
     if "theme_mode" not in st.session_state:
         saved_theme = persisted.get("theme_mode")
         st.session_state["theme_mode"] = saved_theme if saved_theme in ("light", "dark") else "light"
@@ -138,7 +147,8 @@ def _init_session_state() -> None:
         default_key, default_origin = _load_default_api_key()
         st.session_state["api_default_key"] = default_key
         st.session_state["api_default_origin"] = default_origin
-        st.session_state["api_key"] = default_key
+        saved_api_key = (persisted.get("api_key") or "").strip()
+        st.session_state["api_key"] = saved_api_key if saved_api_key else default_key
     if "experiments_config" not in st.session_state:
         saved_exps = persisted.get("experiments_config")
         if isinstance(saved_exps, list) and saved_exps and all(isinstance(e, dict) and "model" in e for e in saved_exps):
@@ -208,7 +218,7 @@ def _render_sidebar() -> None:
             key="nav_analysis",
         ):
             if current_view != "analysis":
-                st.session_state["current_view"] = "analysis"
+                _set_view("analysis")
                 st.rerun()
 
         if st.button(
@@ -219,7 +229,7 @@ def _render_sidebar() -> None:
             key="nav_history",
         ):
             if current_view != "history":
-                st.session_state["current_view"] = "history"
+                _set_view("history")
                 st.rerun()
 
         if st.button(
@@ -230,7 +240,7 @@ def _render_sidebar() -> None:
             key="nav_settings",
         ):
             if current_view != "settings":
-                st.session_state["current_view"] = "settings"
+                _set_view("settings")
                 st.rerun()
 
 
@@ -250,7 +260,7 @@ def _render_history_view() -> None:
             type="secondary",
             key="history_back_to_analysis",
         ):
-            st.session_state["current_view"] = "analysis"
+            _set_view("analysis")
             st.rerun()
 
     saved_files = _list_saved_results()
@@ -313,7 +323,7 @@ def _render_history_view() -> None:
                     st.session_state["source_name"] = payload.get("arquivo_origem") or file_path.name
                     st.session_state["loaded_from_history"] = file_path.name
                     st.session_state["run_id"] += 1
-                    st.session_state["current_view"] = "analysis"
+                    _set_view("analysis")
                     st.toast(f"Análise carregada: {file_path.name}", icon=":material/folder_open:")
                     st.rerun()
 
@@ -363,7 +373,7 @@ def _render_settings_view() -> None:
             type="secondary",
             key="back_to_analysis",
         ):
-            st.session_state["current_view"] = "analysis"
+            _set_view("analysis")
             st.rerun()
 
     # --- Bloco 1: Acesso à API ---
@@ -406,10 +416,11 @@ def _render_settings_view() -> None:
         if submitted_key:
             cleaned_key = typed_key.strip()
             st.session_state["api_key"] = cleaned_key
+            _save_persisted_settings()
             if cleaned_key:
-                st.toast("Chave API confirmada com sucesso.", icon=":material/check_circle:")
+                st.toast("Chave API salva e confirmada com sucesso.", icon=":material/check_circle:")
             else:
-                st.toast("Chave API removida da sessão.", icon=":material/info:")
+                st.toast("Chave API removida.", icon=":material/info:")
 
         current_key = st.session_state.get("api_key", "").strip()
         origin = _get_api_origin()
@@ -732,7 +743,7 @@ def _render_active_config_card(api_key: str, experiments_cfg: list[dict]) -> Non
             type="secondary",
             key="home_edit_settings",
         ):
-            st.session_state["current_view"] = "settings"
+            _set_view("settings")
             st.rerun()
 
 
