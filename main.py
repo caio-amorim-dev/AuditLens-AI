@@ -95,6 +95,26 @@ def _list_local_documents() -> list[Path]:
     return sorted(files, key=lambda p: p.name.lower())
 
 
+def _save_current_results_to_disk(results: list[dict], source_name: str) -> Path:
+    """Salva ou atualiza a análise atual em resultados/, evitando arquivos duplicados."""
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    existing_name = st.session_state.get("loaded_from_history")
+    if existing_name:
+        target_path = RESULTS_DIR / existing_name
+    else:
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        target_path = RESULTS_DIR / f"{stamp}_{_slugify(source_name)}.json"
+        st.session_state["loaded_from_history"] = target_path.name
+
+    payload = {
+        "arquivo_origem": source_name,
+        "gerado_em": datetime.now().isoformat(timespec="seconds"),
+        "experimentos": results,
+    }
+    target_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    return target_path
+
+
 def _list_saved_results() -> list[Path]:
     if not RESULTS_DIR.is_dir():
         return []
@@ -976,10 +996,13 @@ def _render_revision_export_tab(
                     "revisado_em": datetime.now().strftime("%d/%m/%Y %H:%M"),
                     "itens_finais": list(selected_items),
                 }
-                st.toast(
-                    f"Avaliação registrada: {live_stats['taxa_assertividade']:.0f}% "
-                    f"({live_stats['aprovados']}/{live_stats['total']} aprovados).",
-                    icon=":material/fact_check:",
+                saved_path = _save_current_results_to_disk(
+                    st.session_state.get("results", [result]),
+                    source_name,
+                )
+                st.session_state["pending_toast"] = (
+                    f"Avaliação registrada e salva ({live_stats['taxa_assertividade']:.0f}% · {saved_path.name}).",
+                    ":material/fact_check:",
                 )
                 st.rerun()
 
@@ -1087,8 +1110,12 @@ def _render_revision_export_tab(
                             evidence_check=result.get("evidence_check"),
                         )
                         result["ai_judge"] = judge_res
+                        saved_path = _save_current_results_to_disk(
+                            st.session_state.get("results", [result]),
+                            source_name,
+                        )
                         st.session_state["pending_toast"] = (
-                            f"Avaliação com IA concluída ({selected_judge}): {judge_res['nota_geral']}%.",
+                            f"Avaliação com IA salva ({selected_judge}: {judge_res['nota_geral']}% · {saved_path.name}).",
                             ":material/psychology:",
                         )
                         st.rerun()
@@ -1409,10 +1436,7 @@ def _render_results_dashboard(results: list[dict], source_name: str, run_id: int
                 st.rerun()
         with act_save:
             if st.button("Salvar", icon=":material/save:", width="stretch", type="secondary"):
-                RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-                stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-                target_path = RESULTS_DIR / f"{stamp}_{_slugify(source_name)}.json"
-                target_path.write_text(output_json_str, encoding="utf-8")
+                target_path = _save_current_results_to_disk(results, source_name)
                 st.toast(f"Salvo em resultados/{target_path.name}", icon=":material/save:")
         with act_dl:
             st.download_button(
