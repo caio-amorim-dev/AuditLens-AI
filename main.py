@@ -101,6 +101,8 @@ def _list_saved_results() -> list[Path]:
 def _init_session_state() -> None:
     if "current_view" not in st.session_state:
         st.session_state["current_view"] = "analysis"
+    if "theme_mode" not in st.session_state:
+        st.session_state["theme_mode"] = "light"
     if "api_default_key" not in st.session_state:
         default_key, default_origin = _load_default_api_key()
         st.session_state["api_default_key"] = default_key
@@ -137,8 +139,10 @@ def _render_sidebar() -> None:
         if logo_uri:
             st.markdown(
                 f"""
-                <div style="display:flex; justify-content:center; padding:0.25rem 0 1rem 0; border-bottom:1px solid #E2E8F0; margin-bottom:1rem;">
-                    <img src="{logo_uri}" alt="AuditLens AI" style="width:155px; max-width:100%; height:auto; display:block;" />
+                <div style="display:flex; justify-content:center; padding:0.25rem 0 1rem 0; border-bottom:1px solid var(--border); margin-bottom:1rem;">
+                    <div class="sidebar-logo-wrap">
+                        <img src="{logo_uri}" alt="AuditLens AI" style="width:150px; max-width:100%; height:auto; display:block;" />
+                    </div>
                 </div>
                 """,
                 unsafe_allow_html=True,
@@ -384,7 +388,38 @@ def _render_settings_view() -> None:
 
     st.markdown("<div style='height:0.65rem'></div>", unsafe_allow_html=True)
 
-    # --- Bloco 2: Modelos e Parâmetros ---
+    # --- Bloco 2: Aparência ---
+    with st.container(border=True):
+        app_left, app_right = st.columns([3, 1.4], vertical_alignment="center")
+        with app_left:
+            st.markdown(
+                """
+                <div class="section-eyebrow">Interface</div>
+                <div class="section-heading">Aparência</div>
+                <div class="section-desc">
+                    Alterne entre o tema claro e o tema escuro para maior conforto visual durante a análise.
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+        with app_right:
+            theme_options = ["Modo Claro", "Modo Escuro"]
+            current_label = "Modo Escuro" if st.session_state.get("theme_mode") == "dark" else "Modo Claro"
+            chosen_theme = st.segmented_control(
+                "Tema da interface",
+                options=theme_options,
+                default=current_label,
+                key="settings_theme_selector",
+                label_visibility="collapsed",
+            )
+            new_mode = "dark" if chosen_theme == "Modo Escuro" else "light"
+            if chosen_theme and new_mode != st.session_state.get("theme_mode"):
+                st.session_state["theme_mode"] = new_mode
+                st.rerun()
+
+    st.markdown("<div style='height:0.65rem'></div>", unsafe_allow_html=True)
+
+    # --- Bloco 3: Modelos e Parâmetros ---
     experiments_cfg: list[dict] = st.session_state["experiments_config"]
     cfg_ver = st.session_state["config_version"]
 
@@ -1278,7 +1313,7 @@ def run_app() -> None:
         layout="wide",
         initial_sidebar_state="expanded",
     )
-    inject_saas_styles()
+    inject_saas_styles(theme_mode=st.session_state.get("theme_mode", "light"))
     _init_session_state()
     _render_sidebar()
 

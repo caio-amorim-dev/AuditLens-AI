@@ -420,8 +420,122 @@ section[data-testid="stFileUploaderDropzone"]:hover {
 """
 
 
-def inject_saas_styles() -> None:
+DARK_CSS = """
+<style>
+:root {
+    --bg: #0B1120;
+    --surface: #111827;
+    --surface-subtle: #1E293B;
+    --border: #1F2937;
+    --border-strong: #334155;
+    --text: #F8FAFC;
+    --text-secondary: #CBD5E1;
+    --muted: #94A3B8;
+    --primary: #3B82F6;
+    --primary-hover: #2563EB;
+    --primary-soft: rgba(59, 130, 246, 0.16);
+    --success: #34D399;
+    --success-soft: rgba(16, 185, 129, 0.15);
+    --warn: #FBBF24;
+    --warn-soft: rgba(245, 158, 11, 0.15);
+    --danger: #FB7185;
+    --danger-soft: rgba(244, 63, 94, 0.15);
+}
+
+.stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {
+    background-color: var(--bg) !important;
+    color: var(--text) !important;
+}
+
+section[data-testid="stSidebar"] {
+    background-color: var(--surface) !important;
+    border-right: 1px solid var(--border) !important;
+}
+
+section[data-testid="stSidebar"] * {
+    color: var(--text);
+}
+
+.stApp p, .stApp li, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp h5, .stApp h6,
+[data-testid="stMarkdownContainer"] p,
+[data-testid="stMarkdownContainer"] li,
+[data-testid="stCaptionContainer"] {
+    color: var(--text) !important;
+}
+
+[data-testid="stCaptionContainer"] p {
+    color: var(--muted) !important;
+}
+
+div[data-testid="stVerticalBlockBorderWrapper"],
+div[data-testid="stMetric"],
+details[data-testid="stExpander"] {
+    background-color: var(--surface) !important;
+    border-color: var(--border) !important;
+}
+
+/* Inputs, textareas & selectboxes */
+input, textarea,
+div[data-baseweb="input"] > div,
+div[data-baseweb="base-input"],
+div[data-baseweb="select"] > div {
+    background-color: var(--surface-subtle) !important;
+    color: var(--text) !important;
+    border-color: var(--border-strong) !important;
+}
+
+/* Secondary buttons */
+button[data-testid="stBaseButton-secondary"] {
+    background-color: var(--surface-subtle) !important;
+    color: var(--text) !important;
+    border-color: var(--border-strong) !important;
+}
+button[data-testid="stBaseButton-secondary"]:hover:not(:disabled) {
+    background-color: #293548 !important;
+    border-color: #475569 !important;
+}
+
+/* File uploader */
+section[data-testid="stFileUploaderDropzone"] {
+    background-color: var(--surface-subtle) !important;
+    border-color: var(--border-strong) !important;
+    color: var(--text) !important;
+}
+
+/* Code blocks */
+pre, code, div[data-testid="stCode"] {
+    background-color: #0F172A !important;
+    color: #E2E8F0 !important;
+}
+
+.cmp-box {
+    background: var(--surface-subtle) !important;
+    border-color: var(--border-strong) !important;
+}
+.cmp-box-winner {
+    background: rgba(59, 130, 246, 0.14) !important;
+    border-color: #3B82F6 !important;
+}
+.status-chip-ok { border-color: rgba(52, 211, 153, 0.35) !important; }
+.status-chip-warn { border-color: rgba(251, 191, 36, 0.35) !important; }
+.status-chip-danger { border-color: rgba(251, 113, 133, 0.35) !important; }
+.status-chip-info { border-color: rgba(96, 165, 250, 0.35) !important; }
+.status-chip-neutral { background: var(--surface-subtle) !important; color: var(--text-secondary) !important; border-color: var(--border-strong) !important; }
+
+/* Keep logo readable on dark sidebar */
+.sidebar-logo-wrap {
+    background: #FFFFFF;
+    border-radius: 10px;
+    padding: 0.55rem 0.75rem;
+}
+</style>
+"""
+
+
+def inject_saas_styles(theme_mode: str = "light") -> None:
     st.markdown(SAAS_CSS, unsafe_allow_html=True)
+    if theme_mode == "dark":
+        st.markdown(DARK_CSS, unsafe_allow_html=True)
 
 
 def render_page_header(breadcrumb: str, title: str, subtitle: str) -> None:
