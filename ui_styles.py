@@ -504,36 +504,44 @@ hr, .page-header {
     border-color: var(--border) !important;
 }
 
-/* Segmented controls & Pills (exact Streamlit 1.68 testids) */
+/* Segmented controls & Pills (React Aria ToggleButtonGroup in Streamlit 1.68) */
 div[data-testid="stButtonGroup"] {
-    background-color: #0F172A !important;
-    border: 1px solid var(--border-strong) !important;
-    border-radius: 8px !important;
+    background-color: transparent !important;
 }
 
+div[data-testid="stButtonGroup"] button[data-variant="segmented_control"],
+div[data-testid="stButtonGroup"] button[data-variant="pills"],
 button[data-testid="stBaseButton-segmented_control"],
 button[data-testid="stBaseButton-pills"] {
     background-color: #0F172A !important;
-    color: var(--muted) !important;
-    border-color: var(--border) !important;
+    color: #94A3B8 !important;
+    border-color: var(--border-strong) !important;
 }
 
+div[data-testid="stButtonGroup"] button[data-variant="segmented_control"] *,
+div[data-testid="stButtonGroup"] button[data-variant="pills"] *,
 button[data-testid="stBaseButton-segmented_control"] *,
 button[data-testid="stBaseButton-pills"] * {
-    color: var(--muted) !important;
+    color: #94A3B8 !important;
 }
 
+div[data-testid="stButtonGroup"] button[data-variant="segmented_control"]:hover,
+div[data-testid="stButtonGroup"] button[data-variant="pills"]:hover,
 button[data-testid="stBaseButton-segmented_control"]:hover,
 button[data-testid="stBaseButton-pills"]:hover {
     background-color: #1E293B !important;
     color: #F8FAFC !important;
 }
 
+div[data-testid="stButtonGroup"] button[data-variant="segmented_control"]:hover *,
+div[data-testid="stButtonGroup"] button[data-variant="pills"]:hover *,
 button[data-testid="stBaseButton-segmented_control"]:hover *,
 button[data-testid="stBaseButton-pills"]:hover * {
     color: #F8FAFC !important;
 }
 
+div[data-testid="stButtonGroup"] button[data-selected="true"],
+div[data-testid="stButtonGroup"] button[aria-pressed="true"],
 button[data-testid="stBaseButton-segmented_controlActive"],
 button[data-testid="stBaseButton-pillsActive"] {
     background-color: #1D4ED8 !important;
@@ -542,6 +550,8 @@ button[data-testid="stBaseButton-pillsActive"] {
     font-weight: 600 !important;
 }
 
+div[data-testid="stButtonGroup"] button[data-selected="true"] *,
+div[data-testid="stButtonGroup"] button[aria-pressed="true"] *,
 button[data-testid="stBaseButton-segmented_controlActive"] *,
 button[data-testid="stBaseButton-pillsActive"] * {
     color: #FFFFFF !important;
