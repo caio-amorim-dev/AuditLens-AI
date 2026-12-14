@@ -26,6 +26,7 @@ from ui_styles import (
 BASE_DIR = Path(__file__).resolve().parent
 ASSETS_DIR = BASE_DIR / "assets"
 LOGO_PATH = ASSETS_DIR / "auditlens-logo.png"
+LOGO_DARK_PATH = ASSETS_DIR / "auditlens-logo-dark.png"
 FAVICON_PATH = ASSETS_DIR / "auditlens-favicon.png"
 DOCS_DIR = BASE_DIR / "documentos"
 RESULTS_DIR = BASE_DIR / "resultados"
@@ -135,7 +136,9 @@ def _render_sidebar() -> None:
     current_view = st.session_state["current_view"]
 
     with st.sidebar:
-        logo_uri = _image_to_data_uri(str(LOGO_PATH))
+        is_dark = st.session_state.get("theme_mode") == "dark"
+        active_logo = LOGO_DARK_PATH if (is_dark and LOGO_DARK_PATH.is_file()) else LOGO_PATH
+        logo_uri = _image_to_data_uri(str(active_logo))
         if logo_uri:
             st.markdown(
                 f"""

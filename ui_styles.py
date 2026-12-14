@@ -522,9 +522,9 @@ pre, code, div[data-testid="stCode"] {
 .status-chip-info { border-color: rgba(96, 165, 250, 0.35) !important; }
 .status-chip-neutral { background: var(--surface-subtle) !important; color: var(--text-secondary) !important; border-color: var(--border-strong) !important; }
 
-/* Keep logo readable on dark sidebar */
+/* Keep dark logo blended on dark sidebar */
 .sidebar-logo-wrap {
-    background: #FFFFFF;
+    background: #0C1524;
     border-radius: 10px;
     padding: 0.55rem 0.75rem;
 }
