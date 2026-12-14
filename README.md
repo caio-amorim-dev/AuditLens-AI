@@ -8,8 +8,9 @@ Aplicação Streamlit para apoio à elaboração do papel de trabalho **Entendim
 4. Faz um **diagnóstico das 14 seções do modelo** (*presente*, *parcial*, *apenas referência* ou *ausente*) e aponta possíveis inconsistências e observações para validação humana.
 5. Executa até **três experimentos configuráveis** em segundo plano (com retry automático para erros temporários `503`/`429`) e compara os resultados.
 6. Se o documento já tiver uma seção de Resultados Esperados, compara item a item a versão gerada com a original (em cards lado a lado ou tabela), aponta o veredito geral e sugere uma versão consolidada.
-7. Permite revisar/editar os itens e exportar o resultado pronto em **Word (`.docx`)**, **Markdown (`.md`)** ou **JSON**, além de salvar e reabrir análises em **Análises Salvas** (`resultados/`).
-8. Possui tela dedicada de **Configurações** (API Key, **Modo Claro / Modo Escuro** nativo e ajuste de modelos, `temperature` e `top_p`) com persistência local automática.
+7. Permite revisar/editar os itens na aba **Revisão & Exportação**, calcular e registrar a **Taxa de Assertividade pelo Auditor** (aprovados sem edição, com ajuste e descartados) e acionar um **agente avaliador independente (*LLM-as-a-Judge*)** sob demanda (nota de 0 a 100% em 4 critérios fixos), com salvamento automático em `resultados/`.
+8. Exporta o resultado revisado em **Word (`.docx`)**, **Markdown (`.md`)** ou **JSON**, além de salvar e reabrir análises em **Análises Salvas** (`resultados/`).
+9. Possui tela dedicada de **Configurações** (API Key, **Modo Claro / Modo Escuro** nativo e ajuste de modelos, `temperature` e `top_p`) com persistência local automática.
 
 ## Requisitos
 
@@ -81,9 +82,9 @@ Abra o endereço local mostrado pelo Streamlit (normalmente `http://localhost:85
 | `exporter.py` | Exportação dos resultados revisados em Word (`.docx`), Markdown (`.md`) e texto |
 | `document_reader.py` | Leitura de PDF e DOCX |
 | `prompt.py` | Instruções e prioridades de leitura do documento |
-| `schemas.py` | Formato obrigatório da resposta (`response_schema` do Gemini) |
-| `ai_processor.py` | Chamadas ao Gemini, retry automático (`503`/`429`) e execução dos experimentos |
-| `evaluator.py` | Tabela comparativa e verificação automática das evidências |
+| `schemas.py` | Formato obrigatório das respostas (`AnaliseDocumento` e `AvaliacaoJuiz`) |
+| `ai_processor.py` | Chamadas ao Gemini, retry automático (`503`/`429`), experimentos e agente avaliador (*LLM-as-a-Judge*) |
+| `evaluator.py` | Tabela comparativa, verificação automática das evidências e cálculo da taxa de assertividade |
 | `config.py` | Modelos sugeridos e parâmetros padrão dos experimentos |
 | `assets/` | Logo (versões clara e escura) e favicon da aplicação |
 | `.streamlit/config.toml` | Configuração padrão de tema e barra do Streamlit |
