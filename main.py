@@ -5,6 +5,7 @@ import html
 import json
 import os
 import re
+import threading
 from datetime import datetime
 from pathlib import Path
 
@@ -1289,10 +1290,180 @@ def _render_results_dashboard(results: list[dict], source_name: str, run_id: int
             _render_experiment_tab(result=result, source_name=source_name, exp_idx=idx, run_id=run_id)
 
 
+def _start_background_analysis(
+    full_text: str,
+    source_name: str,
+    doc_hash: str,
+    api_key: str,
+    active_experiments: list[dict],
+) -> None:
+    """Inicia a análise em thread em segundo plano, sobrevivendo à troca de tela."""
+    experiments_snapshot = copy.deepcopy(active_experiments)
+    job = {
+        "status": "running",
+        "source_name": source_name,
+        "doc_hash": doc_hash,
+        "total": len(experiments_snapshot),
+        "progress": 0.0,
+        "current_text": "Preparando envio do documento...",
+        "logs": [],
+        "results": None,
+        "error": None,
+        "notified": False,
+        "lock": threading.Lock(),
+    }
+
+    def _worker() -> None:
+        def _on_start(idx: int, total: int, exp: dict) -> None:
+            with job["lock"]:
+                job["progress"] = (idx - 1) / total
+                job["current_text"] = f"Executando {idx}/{total}: {exp['model']}..."
+                job["logs"].append(
+                    f":material/hourglass_top: **[{idx}/{total}]** Iniciando **{exp['name']}** (`{exp['model']}`)..."
+                )
+
+        def _on_retry(
+            idx: int,
+            total: int,
+            exp: dict,
+            next_attempt: int,
+            max_attempts: int,
+            wait_seconds: int,
+        ) -> None:
+            with job["lock"]:
+                job["progress"] = (idx - 1) / total
+                job["current_text"] = (
+                    f"Modelo ocupado — nova tentativa {next_attempt}/{max_attempts} em {wait_seconds}s..."
+                )
+                job["logs"].append(
+                    f":material/sync: **[{idx}/{total}]** Modelo `{exp['model']}` sobrecarregado (503/429). "
+                    f"Tentativa **{next_attempt}/{max_attempts}** em {wait_seconds}s..."
+                )
+
+        def _on_complete(idx: int, total: int, res: dict) -> None:
+            if res.get("data"):
+                res["evidence_check"] = check_evidences(res["data"], full_text)
+                ev = res["evidence_check"]
+                line = (
+                    f":material/check_circle: **[{idx}/{total}]** **{res['experiment']}** concluído em "
+                    f"**{res.get('duration_seconds', 0):.1f}s** — evidências verificadas: "
+                    f"**{ev['verificadas']}/{ev['total']}**."
+                )
+            else:
+                attempts = res.get("attempts", 1)
+                line = (
+                    f":material/error: **[{idx}/{total}]** **{res['experiment']}** falhou após "
+                    f"{attempts} tentativa(s) ({res.get('duration_seconds', 0):.1f}s)."
+                )
+            with job["lock"]:
+                job["progress"] = idx / total
+                job["current_text"] = f"Progresso: {idx}/{total} concluídos"
+                job["logs"].append(line)
+
+        try:
+            results = run_experiments(
+                document_text=full_text,
+                api_key=api_key,
+                experiments=experiments_snapshot,
+                on_experiment_start=_on_start,
+                on_experiment_retry=_on_retry,
+                on_experiment_complete=_on_complete,
+            )
+            with job["lock"]:
+                job["results"] = results
+                job["progress"] = 1.0
+                job["status"] = "done"
+        except Exception as exc:
+            with job["lock"]:
+                job["error"] = f"{type(exc).__name__}: {exc}"
+                job["progress"] = 1.0
+                job["status"] = "error"
+
+    st.session_state.pop("results", None)
+    st.session_state.pop("loaded_from_history", None)
+    st.session_state["analysis_job"] = job
+    thread = threading.Thread(target=_worker, daemon=True)
+    thread.start()
+
+
+def _is_analysis_running() -> bool:
+    job = st.session_state.get("analysis_job")
+    if not job:
+        return False
+    with job["lock"]:
+        return job["status"] == "running"
+
+
+@st.fragment(run_every="1s")
+def _poll_background_analysis(compact: bool = False) -> None:
+    """Monitora a execução em segundo plano e notifica a conclusão em qualquer tela."""
+    job = st.session_state.get("analysis_job")
+    if not job:
+        return
+
+    with job["lock"]:
+        status = job["status"]
+        notified = job["notified"]
+        source_name = job["source_name"]
+        doc_hash = job["doc_hash"]
+        total = job["total"]
+        progress = job["progress"]
+        current_text = job["current_text"]
+        logs = list(job["logs"])
+        results = job["results"]
+        error = job["error"]
+
+    if status == "running":
+        if compact:
+            with st.container(border=True, key="card_bg_running_banner"):
+                st.markdown(f"**Análise em andamento em segundo plano** — `{source_name}`")
+                st.progress(progress, text=current_text)
+        else:
+            with st.status(
+                f"Executando {total} experimento(s) em segundo plano — {source_name}",
+                expanded=True,
+            ):
+                st.progress(progress, text=current_text)
+                for line in logs:
+                    st.write(line)
+        return
+
+    if not notified:
+        with job["lock"]:
+            job["notified"] = True
+
+        if status == "done" and results is not None:
+            st.session_state["results"] = results
+            st.session_state["source_name"] = source_name
+            st.session_state["active_doc_hash"] = doc_hash
+            st.session_state.pop("loaded_from_history", None)
+            st.session_state["run_id"] += 1
+
+            ok_count = sum(1 for r in results if not r.get("error"))
+            if ok_count > 0:
+                st.session_state["pending_toast"] = (
+                    f"Análise finalizada ({ok_count}/{len(results)} experimento(s)) — {source_name}",
+                    ":material/check_circle:",
+                )
+            else:
+                st.session_state["pending_toast"] = (
+                    f"Análise finalizada com erro — {source_name}",
+                    ":material/error:",
+                )
+        else:
+            st.session_state["pending_toast"] = (
+                f"Falha ao executar análise: {error or 'erro desconhecido'}",
+                ":material/error:",
+            )
+
+        st.rerun(scope="app")
+
+
 def _render_analysis_view() -> None:
     api_key = st.session_state.get("api_key", "").strip()
     experiments_cfg = st.session_state["experiments_config"]
     active_experiments = [e for e in experiments_cfg if e.get("enabled", True)]
+    is_running = _is_analysis_running()
 
     render_page_header(
         breadcrumb="Auditoria Interna / Entendimento do Objeto",
@@ -1304,27 +1475,30 @@ def _render_analysis_view() -> None:
     with col_input:
         full_text, source_name = _render_document_input()
 
+        doc_hash = ""
         if source_name and full_text:
             doc_hash = hashlib.sha256(f"{source_name}:{full_text}".encode("utf-8")).hexdigest()
             prev_hash = st.session_state.get("active_doc_hash")
-            if prev_hash is not None and prev_hash != doc_hash:
+            if prev_hash is not None and prev_hash != doc_hash and not is_running:
                 st.session_state.pop("results", None)
                 st.session_state.pop("loaded_from_history", None)
                 st.toast("Novo documento detectado — resultados anteriores limpos.", icon=":material/sync:")
-            st.session_state["active_doc_hash"] = doc_hash
+            if not is_running:
+                st.session_state["active_doc_hash"] = doc_hash
 
             n_active = len(active_experiments)
-            can_run = bool(api_key) and n_active > 0
-            btn_label = (
-                f"Executar análise ({n_active} experimento{'s' if n_active != 1 else ''})"
-                if n_active > 0
-                else "Ative ao menos 1 experimento em Configurações"
-            )
+            can_run = bool(api_key) and n_active > 0 and not is_running
+            if is_running:
+                btn_label = "Análise em andamento em segundo plano..."
+            elif n_active > 0:
+                btn_label = f"Executar análise ({n_active} experimento{'s' if n_active != 1 else ''})"
+            else:
+                btn_label = "Ative ao menos 1 experimento em Configurações"
 
             st.markdown("<div style='height:0.35rem'></div>", unsafe_allow_html=True)
             run_clicked = st.button(
                 btn_label,
-                icon=":material/play_arrow:",
+                icon=":material/hourglass_top:" if is_running else ":material/play_arrow:",
                 type="primary",
                 width="stretch",
                 disabled=not can_run,
@@ -1337,86 +1511,25 @@ def _render_analysis_view() -> None:
     with col_cfg:
         _render_active_config_card(api_key=api_key, experiments_cfg=experiments_cfg)
 
-    if run_clicked and source_name and full_text:
-        st.session_state.pop("results", None)
-        st.session_state.pop("loaded_from_history", None)
-        n_active = len(active_experiments)
-        with st.status(
-            f"Executando {n_active} experimento(s) na API Gemini...",
-            expanded=True,
-        ) as status_box:
-            progress_bar = st.progress(0.0, text="Preparando envio do documento...")
-            log_area = st.container()
+    if run_clicked and source_name and full_text and not is_running:
+        _start_background_analysis(
+            full_text=full_text,
+            source_name=source_name,
+            doc_hash=doc_hash,
+            api_key=api_key,
+            active_experiments=active_experiments,
+        )
+        st.rerun()
 
-            def _on_start(idx: int, total: int, exp: dict) -> None:
-                progress_bar.progress(
-                    (idx - 1) / total,
-                    text=f"Executando {idx}/{total}: {exp['model']}...",
-                )
-                log_area.write(
-                    f":material/hourglass_top: **[{idx}/{total}]** Iniciando **{exp['name']}** (`{exp['model']}`)..."
-                )
-
-            def _on_retry(
-                idx: int,
-                total: int,
-                exp: dict,
-                next_attempt: int,
-                max_attempts: int,
-                wait_seconds: int,
-            ) -> None:
-                progress_bar.progress(
-                    (idx - 1) / total,
-                    text=f"Modelo ocupado — nova tentativa {next_attempt}/{max_attempts} em {wait_seconds}s...",
-                )
-                log_area.write(
-                    f":material/sync: **[{idx}/{total}]** Modelo `{exp['model']}` sobrecarregado (503/429). "
-                    f"Tentativa **{next_attempt}/{max_attempts}** em {wait_seconds}s..."
-                )
-
-            def _on_complete(idx: int, total: int, res: dict) -> None:
-                if res.get("data"):
-                    res["evidence_check"] = check_evidences(res["data"], full_text)
-                    ev = res["evidence_check"]
-                    log_area.write(
-                        f":material/check_circle: **[{idx}/{total}]** **{res['experiment']}** concluído em "
-                        f"**{res.get('duration_seconds', 0):.1f}s** — evidências verificadas: "
-                        f"**{ev['verificadas']}/{ev['total']}**."
-                    )
-                else:
-                    attempts = res.get("attempts", 1)
-                    log_area.write(
-                        f":material/error: **[{idx}/{total}]** **{res['experiment']}** falhou após "
-                        f"{attempts} tentativa(s) ({res.get('duration_seconds', 0):.1f}s)."
-                    )
-                progress_bar.progress(idx / total, text=f"Progresso: {idx}/{total} concluídos")
-
-            try:
-                results = run_experiments(
-                    document_text=full_text,
-                    api_key=api_key,
-                    experiments=active_experiments,
-                    on_experiment_start=_on_start,
-                    on_experiment_retry=_on_retry,
-                    on_experiment_complete=_on_complete,
-                )
-            except Exception as exc:
-                status_box.update(label="Falha ao iniciar a análise.", state="error", expanded=True)
-                st.error(f"Falha na análise: {exc}")
-                st.stop()
-
-            ok_count = sum(1 for r in results if not r.get("error"))
-            final_state = "complete" if ok_count > 0 else "error"
-            status_box.update(
-                label=f"Análise finalizada — {ok_count}/{len(results)} experimento(s) concluído(s).",
-                state=final_state,
-                expanded=(ok_count == 0),
-            )
-
-        st.session_state["results"] = results
-        st.session_state["source_name"] = source_name
-        st.session_state.pop("loaded_from_history", None)
-        st.session_state["run_id"] += 1
+    job = st.session_state.get("analysis_job")
+    if job:
+        with job["lock"]:
+            needs_poll = job["status"] == "running" or not job["notified"]
+            job_error = job["error"] if job["status"] == "error" else None
+        if needs_poll:
+            _poll_background_analysis(compact=False)
+        elif job_error:
+            st.error(f"Falha na análise: {job_error}")
 
     if "results" in st.session_state:
         _render_results_dashboard(
@@ -1440,11 +1553,26 @@ def run_app() -> None:
         # O tema nativo só chega ao navegador na próxima execução do script.
         st.rerun()
     inject_saas_styles(theme_mode=theme_mode)
+
+    pending_toast = st.session_state.pop("pending_toast", None)
+    if pending_toast:
+        msg, icon = pending_toast
+        st.toast(msg, icon=icon)
+
     _render_sidebar()
 
-    if st.session_state["current_view"] == "settings":
+    current_view = st.session_state["current_view"]
+    if current_view != "analysis":
+        job = st.session_state.get("analysis_job")
+        if job:
+            with job["lock"]:
+                needs_poll = job["status"] == "running" or not job["notified"]
+            if needs_poll:
+                _poll_background_analysis(compact=True)
+
+    if current_view == "settings":
         _render_settings_view()
-    elif st.session_state["current_view"] == "history":
+    elif current_view == "history":
         _render_history_view()
     else:
         _render_analysis_view()
