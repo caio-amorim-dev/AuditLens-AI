@@ -1058,7 +1058,7 @@ def _render_experiment_tab(result: dict, source_name: str, exp_idx: int, run_id:
     with tab_results:
         render_context_cards(data.get("objeto_da_auditoria", ""), data.get("objetivo", ""))
 
-        col_items, col_notes = st.columns([1.45, 1], gap="medium", vertical_alignment="top")
+        col_items, col_notes = st.columns(2, gap="medium", vertical_alignment="top")
         with col_items:
             st.markdown("##### Resultados Esperados Gerados")
             intro = generated.get("introducao", "")
