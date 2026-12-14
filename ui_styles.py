@@ -51,12 +51,25 @@ section[data-testid="stSidebar"] .block-container {
     padding-top: 1.5rem !important;
 }
 
-/* Cards (st.container(border=True)) */
-div[data-testid="stVerticalBlockBorderWrapper"] {
-    background-color: var(--surface);
+/* Cards (st.container(border=True, key="card_...")) */
+div[data-testid="stVerticalBlockBorderWrapper"],
+div[class*="st-key-card_"] {
+    background-color: var(--surface) !important;
     border: 1px solid var(--border) !important;
     border-radius: 10px !important;
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+/* Right-align theme selector inside Appearance card */
+div.st-key-theme_toggle_right {
+    display: flex !important;
+    justify-content: flex-end !important;
+    width: 100% !important;
+}
+div.st-key-theme_toggle_right [data-testid="stElementContainer"],
+div.st-key-theme_toggle_right [data-testid="stButtonGroup"] {
+    width: fit-content !important;
+    margin-left: auto !important;
 }
 
 /* Metric cards */
@@ -474,6 +487,7 @@ section[data-testid="stSidebar"] * {
 
 /* Cards, Metrics, Expanders, Dividers — crisp visible borders */
 div[data-testid="stVerticalBlockBorderWrapper"],
+div[class*="st-key-card_"],
 div[data-testid="stMetric"],
 details[data-testid="stExpander"] {
     background-color: var(--surface) !important;
@@ -490,55 +504,52 @@ hr, .page-header {
     border-color: var(--border) !important;
 }
 
-/* Segmented controls & Pills (st.segmented_control / st.pills) */
-div[data-testid="stButtonGroup"],
-div[data-baseweb="button-group"] {
-    background-color: var(--surface-subtle) !important;
+/* Segmented controls & Pills (exact Streamlit 1.68 testids) */
+div[data-testid="stButtonGroup"] {
+    background-color: #0F172A !important;
     border: 1px solid var(--border-strong) !important;
     border-radius: 8px !important;
 }
 
-div[data-testid="stButtonGroup"] button,
-div[data-baseweb="button-group"] button {
-    background-color: var(--surface-subtle) !important;
-    color: var(--text-secondary) !important;
+button[data-testid="stBaseButton-segmented_control"],
+button[data-testid="stBaseButton-pills"] {
+    background-color: #0F172A !important;
+    color: var(--muted) !important;
     border-color: var(--border) !important;
 }
 
-div[data-testid="stButtonGroup"] button *,
-div[data-baseweb="button-group"] button * {
-    color: var(--text-secondary) !important;
+button[data-testid="stBaseButton-segmented_control"] *,
+button[data-testid="stBaseButton-pills"] * {
+    color: var(--muted) !important;
 }
 
-div[data-testid="stButtonGroup"] button:hover,
-div[data-baseweb="button-group"] button:hover {
-    background-color: #293548 !important;
-    color: #FFFFFF !important;
+button[data-testid="stBaseButton-segmented_control"]:hover,
+button[data-testid="stBaseButton-pills"]:hover {
+    background-color: #1E293B !important;
+    color: #F8FAFC !important;
 }
 
-div[data-testid="stButtonGroup"] button:hover *,
-div[data-baseweb="button-group"] button:hover * {
-    color: #FFFFFF !important;
+button[data-testid="stBaseButton-segmented_control"]:hover *,
+button[data-testid="stBaseButton-pills"]:hover * {
+    color: #F8FAFC !important;
 }
 
-div[data-testid="stButtonGroup"] button[aria-pressed="true"],
-div[data-testid="stButtonGroup"] button[kind="segmented_controlActive"],
-div[data-testid="stButtonGroup"] button[kind="pillsActive"],
-div[data-baseweb="button-group"] button[aria-pressed="true"] {
+button[data-testid="stBaseButton-segmented_controlActive"],
+button[data-testid="stBaseButton-pillsActive"] {
     background-color: #1D4ED8 !important;
     color: #FFFFFF !important;
     border-color: #3B82F6 !important;
+    font-weight: 600 !important;
 }
 
-div[data-testid="stButtonGroup"] button[aria-pressed="true"] *,
-div[data-testid="stButtonGroup"] button[kind="segmented_controlActive"] *,
-div[data-testid="stButtonGroup"] button[kind="pillsActive"] *,
-div[data-baseweb="button-group"] button[aria-pressed="true"] * {
+button[data-testid="stBaseButton-segmented_controlActive"] *,
+button[data-testid="stBaseButton-pillsActive"] * {
     color: #FFFFFF !important;
 }
 
-/* Inputs, textareas & selectboxes */
+/* Inputs, textareas, password eye button & selectboxes */
 input, textarea,
+div[data-baseweb="input"],
 div[data-baseweb="input"] > div,
 div[data-baseweb="base-input"],
 div[data-baseweb="select"] > div {
@@ -547,16 +558,29 @@ div[data-baseweb="select"] > div {
     border-color: var(--border-strong) !important;
 }
 
+/* Remove white background from password show/hide button & select chevron */
+div[data-baseweb="input"] button,
+div[data-baseweb="base-input"] button,
+div[data-baseweb="select"] > div > div {
+    background-color: transparent !important;
+    color: var(--text-secondary) !important;
+}
+
+div[data-baseweb="input"] button svg,
+div[data-baseweb="base-input"] button svg,
+div[data-baseweb="select"] svg {
+    fill: var(--text-secondary) !important;
+    color: var(--text-secondary) !important;
+}
+
 input::placeholder, textarea::placeholder {
     color: var(--muted) !important;
     opacity: 1 !important;
 }
 
 div[data-baseweb="select"] span,
-div[data-baseweb="select"] div,
-div[data-baseweb="select"] svg {
+div[data-baseweb="select"] div {
     color: var(--text) !important;
-    fill: var(--text-secondary) !important;
 }
 
 /* Dropdown menus & Popovers */
@@ -651,9 +675,19 @@ div[data-testid="stStatusWidget"] * {
     color: var(--text) !important;
 }
 
-/* Alerts & Dataframes */
-div[data-testid="stAlert"] {
+/* Alerts (st.info, st.warning, st.success, st.error) */
+div[data-testid="stAlertContainer"] {
+    background-color: #172033 !important;
     border: 1px solid var(--border-strong) !important;
+    border-left: 3.5px solid #3B82F6 !important;
+    border-radius: 8px !important;
+    color: var(--text) !important;
+}
+div[data-testid="stAlertContainer"] * {
+    color: var(--text) !important;
+}
+div[data-testid="stAlert"] {
+    border: none !important;
 }
 div[data-testid="stDataFrame"] {
     border: 1px solid var(--border) !important;

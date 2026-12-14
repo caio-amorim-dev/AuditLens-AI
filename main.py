@@ -249,7 +249,7 @@ def _render_history_view() -> None:
         modified_str = datetime.fromtimestamp(stat.st_mtime).strftime("%d/%m/%Y %H:%M")
         size_kb = stat.st_size / 1024
 
-        with st.container(border=True):
+        with st.container(border=True, key=f"card_hist_{idx}"):
             info_col, act1, act2, act3 = st.columns([3.2, 1, 1, 0.75], vertical_alignment="center")
             with info_col:
                 if payload and isinstance(payload, dict):
@@ -332,7 +332,7 @@ def _render_settings_view() -> None:
             st.rerun()
 
     # --- Bloco 1: Acesso à API ---
-    with st.container(border=True):
+    with st.container(border=True, key="card_settings_api"):
         api_top_left, api_top_right = st.columns([3, 1.4], vertical_alignment="center")
         with api_top_left:
             st.markdown(
@@ -392,7 +392,7 @@ def _render_settings_view() -> None:
     st.markdown("<div style='height:0.65rem'></div>", unsafe_allow_html=True)
 
     # --- Bloco 2: Aparência ---
-    with st.container(border=True):
+    with st.container(border=True, key="card_settings_appearance"):
         app_left, app_right = st.columns([3, 1.4], vertical_alignment="center")
         with app_left:
             st.markdown(
@@ -406,19 +406,20 @@ def _render_settings_view() -> None:
                 unsafe_allow_html=True,
             )
         with app_right:
-            theme_options = ["Modo Claro", "Modo Escuro"]
-            current_label = "Modo Escuro" if st.session_state.get("theme_mode") == "dark" else "Modo Claro"
-            chosen_theme = st.segmented_control(
-                "Tema da interface",
-                options=theme_options,
-                default=current_label,
-                key="settings_theme_selector",
-                label_visibility="collapsed",
-            )
-            new_mode = "dark" if chosen_theme == "Modo Escuro" else "light"
-            if chosen_theme and new_mode != st.session_state.get("theme_mode"):
-                st.session_state["theme_mode"] = new_mode
-                st.rerun()
+            with st.container(key="theme_toggle_right"):
+                theme_options = ["Modo Claro", "Modo Escuro"]
+                current_label = "Modo Escuro" if st.session_state.get("theme_mode") == "dark" else "Modo Claro"
+                chosen_theme = st.segmented_control(
+                    "Tema da interface",
+                    options=theme_options,
+                    default=current_label,
+                    key="settings_theme_selector",
+                    label_visibility="collapsed",
+                )
+                new_mode = "dark" if chosen_theme == "Modo Escuro" else "light"
+                if chosen_theme and new_mode != st.session_state.get("theme_mode"):
+                    st.session_state["theme_mode"] = new_mode
+                    st.rerun()
 
     st.markdown("<div style='height:0.65rem'></div>", unsafe_allow_html=True)
 
@@ -447,7 +448,7 @@ def _render_settings_view() -> None:
     for idx, (col, exp) in enumerate(zip(cols, experiments_cfg)):
         short_title = f"Experimento {idx + 1}"
         with col:
-            with st.container(border=True):
+            with st.container(border=True, key=f"card_settings_exp_{idx}"):
                 enabled = st.toggle(
                     f"**{short_title}**",
                     value=bool(exp.get("enabled", True)),
@@ -531,7 +532,7 @@ def _render_settings_view() -> None:
 
 
 def _render_document_input() -> tuple[str, str | None]:
-    with st.container(border=True):
+    with st.container(border=True, key="card_home_input"):
         st.markdown(
             """
             <div class="section-eyebrow">Documento de Entrada</div>
@@ -639,7 +640,7 @@ def _render_active_config_card(api_key: str, experiments_cfg: list[dict]) -> Non
     active_exps = [e for e in experiments_cfg if e.get("enabled", True)]
     origin = _get_api_origin()
 
-    with st.container(border=True):
+    with st.container(border=True, key="card_home_active_cfg"):
         st.markdown(
             """
             <div class="section-eyebrow">Execução</div>
@@ -747,7 +748,7 @@ def _render_comparison_section(comparison: dict | None, original: str | None, ke
         )
 
     if comparison.get("versao_consolidada"):
-        with st.container(border=True):
+        with st.container(border=True, key=f"card_cmp_cons_{key_prefix}"):
             st.markdown("##### Versão consolidada sugerida (melhores pontos das duas versões)")
             st.markdown("\n".join(f"- {item}" for item in comparison["versao_consolidada"]))
 
@@ -807,7 +808,7 @@ def _render_revision_export_tab(
     )
 
     selected_items: list[str] = []
-    with st.container(border=True):
+    with st.container(border=True, key=f"card_rev_items_{key_base}"):
         st.markdown("###### Itens selecionados (marque para incluir e edite livremente)")
         for item_idx, text_val in enumerate(default_items):
             col_chk, col_txt = st.columns([0.08, 0.92], vertical_alignment="center")
@@ -971,7 +972,7 @@ def _render_experiment_tab(result: dict, source_name: str, exp_idx: int, run_id:
                 total_item_ev = len(evidences)
                 verified_item_ev = sum(1 for ev in evidences if ev.get("verificada"))
 
-                with st.container(border=True):
+                with st.container(border=True, key=f"card_res_item_{run_id}_{exp_idx}_{idx_item}"):
                     st.markdown(f"**{idx_item}. {item['texto']}**")
 
                     meta_col1, meta_col2 = st.columns([1.2, 1], vertical_alignment="center")
@@ -1044,7 +1045,7 @@ def _render_experiment_tab(result: dict, source_name: str, exp_idx: int, run_id:
         st.markdown("<div style='height:0.65rem'></div>", unsafe_allow_html=True)
         col_inc, col_obs = st.columns(2, gap="large")
         with col_inc:
-            with st.container(border=True):
+            with st.container(border=True, key=f"card_inc_{run_id}_{exp_idx}"):
                 st.markdown("##### Possíveis Inconsistências")
                 issues = data.get("inconsistencias") or []
                 if issues:
@@ -1054,7 +1055,7 @@ def _render_experiment_tab(result: dict, source_name: str, exp_idx: int, run_id:
                     st.caption("Nenhuma inconsistência explicitamente apontada pelo modelo.")
 
         with col_obs:
-            with st.container(border=True):
+            with st.container(border=True, key=f"card_obs_{run_id}_{exp_idx}"):
                 st.markdown("##### Observações para Validação Humana")
                 notes = data.get("observacoes") or []
                 if notes:
@@ -1172,7 +1173,7 @@ def _render_results_dashboard(results: list[dict], source_name: str, run_id: int
     tabs = st.tabs(tab_labels)
 
     with tabs[0]:
-        with st.container(border=True):
+        with st.container(border=True, key=f"card_overview_cmp_{run_id}"):
             st.markdown("##### Comparativo entre Experimentos")
             df_cmp = compare_results(results)
             st.dataframe(
