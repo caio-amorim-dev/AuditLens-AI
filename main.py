@@ -11,7 +11,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from ai_processor import run_experiments
+from ai_processor import run_experiments, run_judge_evaluation
 from config import EXPERIMENTS, SUGGESTED_MODELS
 from document_reader import SUPPORTED_EXTENSIONS, read_document
 from evaluator import check_evidences, compare_results, compute_auditor_assertiveness
@@ -985,6 +985,118 @@ def _render_revision_export_tab(
 
         st.markdown("<div style='height:0.5rem'></div>", unsafe_allow_html=True)
 
+        # --- Card 2: Avaliação Independente (IA Juiz) ---
+        with st.container(border=True, key=f"card_rev_judge_{key_base}"):
+            judge_data = result.get("ai_judge")
+            gen_model = result.get("model", "")
+            preferred_judges = [m for m in ("gemini-2.5-pro", "gemini-2.5-flash", "gemini-3.6-flash") if m != gen_model]
+            judge_options = list(dict.fromkeys(preferred_judges + SUGGESTED_MODELS))
+            default_judge = judge_data.get("judge_model") if judge_data else judge_options[0]
+            default_judge_idx = judge_options.index(default_judge) if default_judge in judge_options else 0
+
+            judge_badge = (
+                f'<span class="status-chip status-chip-ok">● {html.escape(judge_data.get("judge_model", "IA"))}</span>'
+                if judge_data and judge_data.get("nota_geral") is not None
+                else '<span class="status-chip status-chip-neutral">Sob demanda</span>'
+            )
+            st.markdown(
+                f'<div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.35rem;">'
+                f'<div class="section-eyebrow" style="margin-bottom:0;">Avaliação Independente (IA Juiz)</div>'
+                f'{judge_badge}'
+                f'</div>',
+                unsafe_allow_html=True,
+            )
+
+            if judge_data and judge_data.get("nota_geral") is not None:
+                c_esp = judge_data.get("especificidade", {})
+                c_ade = judge_data.get("aderencia_objetivo", {})
+                c_fun = judge_data.get("fundamentacao", {})
+                c_cla = judge_data.get("clareza", {})
+                st.markdown(
+                    f'<div class="assert-summary">'
+                    f'<span class="assert-score">{judge_data["nota_geral"]}%</span>'
+                    f'<span class="assert-sub">Avaliado em {html.escape(judge_data.get("evaluated_at", ""))} ({judge_data.get("duration_seconds", 0):.1f}s)</span>'
+                    f'</div>'
+                    f'<div class="assert-breakdown">'
+                    f'Especificidade <strong>{c_esp.get("nota", 0)}%</strong> · '
+                    f'Aderência <strong>{c_ade.get("nota", 0)}%</strong> · '
+                    f'Fundamentação <strong>{c_fun.get("nota", 0)}%</strong> · '
+                    f'Clareza <strong>{c_cla.get("nota", 0)}%</strong>'
+                    f'</div>',
+                    unsafe_allow_html=True,
+                )
+                if judge_data.get("parecer_geral"):
+                    st.write(judge_data["parecer_geral"])
+
+                with st.expander("Ver detalhamento dos critérios", expanded=False):
+                    for label_c, crit in (
+                        ("Especificidade ao objeto", c_esp),
+                        ("Aderência ao objetivo", c_ade),
+                        ("Fundamentação e evidências", c_fun),
+                        ("Clareza e redação", c_cla),
+                    ):
+                        nota_c = int(crit.get("nota", 0))
+                        st.progress(min(max(nota_c, 0), 100) / 100, text=f"{label_c}: {nota_c}%")
+                        if crit.get("justificativa"):
+                            st.caption(crit["justificativa"])
+
+                    if judge_data.get("pontos_fortes"):
+                        st.markdown("**Pontos fortes**")
+                        for pf in judge_data["pontos_fortes"]:
+                            st.markdown(f"- {pf}")
+                    if judge_data.get("pontos_melhoria"):
+                        st.markdown("**Pontos de melhoria**")
+                        for pm in judge_data["pontos_melhoria"]:
+                            st.markdown(f"- {pm}")
+            else:
+                st.caption(
+                    "Acione um modelo avaliador separado para dar uma nota de 0 a 100% em "
+                    "especificidade, aderência ao objetivo, fundamentação e clareza (1 chamada extra à API)."
+                )
+
+            api_key_now = st.session_state.get("api_key", "").strip()
+            j_col_sel, j_col_btn = st.columns([1.15, 1], vertical_alignment="bottom")
+            with j_col_sel:
+                selected_judge = st.selectbox(
+                    "Modelo avaliador",
+                    options=judge_options,
+                    index=default_judge_idx,
+                    key=f"{key_base}_judge_model",
+                )
+            with j_col_btn:
+                btn_judge_label = "Reavaliar com IA" if judge_data else "Iniciar avaliação com IA"
+                run_judge_clicked = st.button(
+                    btn_judge_label,
+                    icon=":material/psychology:",
+                    width="stretch",
+                    type="primary",
+                    key=f"{key_base}_run_judge",
+                    disabled=not api_key_now,
+                )
+
+            if not api_key_now:
+                st.caption("Configure sua chave Gemini em **Configurações** para habilitar a avaliação com IA.")
+
+            if run_judge_clicked and api_key_now:
+                with st.spinner(f"Agente avaliador ({selected_judge}) revisando o experimento..."):
+                    try:
+                        judge_res = run_judge_evaluation(
+                            result_data=data,
+                            api_key=api_key_now,
+                            judge_model=selected_judge,
+                            evidence_check=result.get("evidence_check"),
+                        )
+                        result["ai_judge"] = judge_res
+                        st.session_state["pending_toast"] = (
+                            f"Avaliação com IA concluída ({selected_judge}): {judge_res['nota_geral']}%.",
+                            ":material/psychology:",
+                        )
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(f"Falha na avaliação com IA ({selected_judge}): {exc}")
+
+        st.markdown("<div style='height:0.5rem'></div>", unsafe_allow_html=True)
+
         with st.container(border=True, key=f"card_rev_export_{key_base}"):
             st.markdown(
                 """
@@ -1061,8 +1173,14 @@ def _render_experiment_tab(result: dict, source_name: str, exp_idx: int, run_id:
 
     saved_review = result.get("auditor_review")
     review_chip = (
-        f'<span class="status-chip status-chip-info">Assertividade: {saved_review["taxa_assertividade"]:.0f}% ({saved_review["aprovados"]}/{saved_review["total"]})</span>'
+        f'<span class="status-chip status-chip-info">Auditor: {saved_review["taxa_assertividade"]:.0f}% ({saved_review["aprovados"]}/{saved_review["total"]})</span>'
         if saved_review and saved_review.get("total", 0) > 0
+        else ""
+    )
+    saved_judge = result.get("ai_judge")
+    judge_chip = (
+        f'<span class="status-chip status-chip-neutral">IA Juiz: {saved_judge["nota_geral"]}%</span>'
+        if saved_judge and saved_judge.get("nota_geral") is not None
         else ""
     )
     status_cls = "status-chip-danger" if result.get("error") else "status-chip-ok"
@@ -1075,7 +1193,7 @@ def _render_experiment_tab(result: dict, source_name: str, exp_idx: int, run_id:
         f'<div class="exp-title">{html.escape(result["experiment"])}</div>'
         f'<div class="exp-meta">Modelo <code>{html.escape(result.get("model", ""))}</code> · Parâmetros: <code>{html.escape(params_str)}</code></div>'
         f'</div>'
-        f'<div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">{review_chip}{status_chip}</div>'
+        f'<div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">{review_chip}{judge_chip}{status_chip}</div>'
         f'</div>',
         unsafe_allow_html=True,
     )

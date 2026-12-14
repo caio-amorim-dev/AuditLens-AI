@@ -7,7 +7,7 @@ from google.genai import types
 
 from config import EXPERIMENTS
 from prompt import SYSTEM_INSTRUCTION, build_user_prompt
-from schemas import AnaliseDocumento
+from schemas import AnaliseDocumento, AvaliacaoJuiz
 
 _RETRY_DELAYS_SECONDS = (2, 5)
 
@@ -139,3 +139,85 @@ def run_experiments(
             on_experiment_complete(index, total, result)
 
     return results
+
+
+JUDGE_SYSTEM_INSTRUCTION = """
+Você é um revisor técnico sênior de auditoria interna do setor público atuando como
+avaliador independente (LLM-as-a-Judge).
+
+Sua função é avaliar com rigor e imparcialidade a seção "Resultados Esperados" redigida
+por outro modelo de IA para o papel de trabalho "Entendimento do Objeto".
+
+Avalie de 0 a 100 em quatro critérios:
+1. especificidade: os itens citam o objeto, processo, sistemas ou normas concretas ou são genéricos?
+2. aderencia_objetivo: os itens respondem diretamente ao objeto e ao objetivo da auditoria sem afirmar achados antecipados?
+3. fundamentacao: a fundamentação liga cada item ao contexto/riscos e as evidências literais foram verificadas?
+4. clareza: frases curtas, diretas, iniciadas por verbo no infinitivo e adequadas à linguagem de auditoria.
+
+Seja criterioso e evite inflar notas: 90+ apenas para entregas realmente prontas para uso com ajustes mínimos.
+""".strip()
+
+
+def _parse_judge_response(response) -> dict:
+    parsed = response.parsed
+    if not isinstance(parsed, AvaliacaoJuiz):
+        parsed = AvaliacaoJuiz.model_validate(_extract_json(response.text or ""))
+    return parsed.model_dump()
+
+
+def run_judge_evaluation(
+    result_data: dict,
+    api_key: str,
+    judge_model: str = "gemini-2.5-pro",
+    evidence_check: Optional[dict] = None,
+) -> dict:
+    """Executa um agente avaliador independente sobre o resultado de um experimento."""
+    clean_key = (api_key or "").strip()
+    if not clean_key:
+        raise ValueError("Chave da API Gemini não informada.")
+
+    payload_for_judge = {
+        "objeto_da_auditoria": result_data.get("objeto_da_auditoria", ""),
+        "objetivo": result_data.get("objetivo", ""),
+        "resultado_esperado_gerado": result_data.get("resultado_esperado_gerado", {}),
+        "inconsistencias_apontadas": result_data.get("inconsistencias", []),
+        "observacoes_apontadas": result_data.get("observacoes", []),
+        "verificacao_automatica_evidencias": evidence_check or {},
+    }
+    user_prompt = (
+        "Avalie tecnicamente a proposta de Resultados Esperados abaixo com base no objeto, "
+        "objetivo, fundamentação e resultado da verificação automática de evidências.\n\n"
+        f"Dados do experimento (JSON):\n{json.dumps(payload_for_judge, ensure_ascii=False, indent=2)}"
+    )
+
+    client = genai.Client(api_key=clean_key)
+    started = time.time()
+    max_attempts = 1 + len(_RETRY_DELAYS_SECONDS)
+    last_exc: Optional[Exception] = None
+
+    for attempt in range(1, max_attempts + 1):
+        try:
+            response = client.models.generate_content(
+                model=judge_model,
+                contents=user_prompt,
+                config=types.GenerateContentConfig(
+                    system_instruction=JUDGE_SYSTEM_INSTRUCTION,
+                    response_mime_type="application/json",
+                    response_schema=AvaliacaoJuiz,
+                    temperature=0.1,
+                    top_p=0.8,
+                ),
+            )
+            evaluation = _parse_judge_response(response)
+            evaluation["judge_model"] = judge_model
+            evaluation["evaluated_at"] = datetime.now().strftime("%d/%m/%Y %H:%M")
+            evaluation["duration_seconds"] = round(time.time() - started, 1)
+            return evaluation
+        except Exception as exc:
+            last_exc = exc
+            if attempt < max_attempts and _is_transient_error(exc):
+                time.sleep(_RETRY_DELAYS_SECONDS[attempt - 1])
+                continue
+            break
+
+    raise RuntimeError(f"{type(last_exc).__name__}: {last_exc}") from last_exc

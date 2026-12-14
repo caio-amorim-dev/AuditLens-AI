@@ -93,3 +93,27 @@ class AnaliseDocumento(BaseModel):
     )
     inconsistencias: list[str] = Field(description="Contradições, desalinhamentos ou lacunas relevantes encontradas no documento.")
     observacoes: list[str] = Field(description="Limitações da análise e pontos que exigem validação humana.")
+
+
+class CriterioAvaliacao(BaseModel):
+    nota: int = Field(ge=0, le=100, description="Nota de 0 a 100 para este critério.")
+    justificativa: str = Field(description="Justificativa objetiva em 1 ou 2 frases.")
+
+
+class AvaliacaoJuiz(BaseModel):
+    nota_geral: int = Field(ge=0, le=100, description="Nota geral de 0 a 100 (média ponderada dos critérios).")
+    especificidade: CriterioAvaliacao = Field(
+        description="Quão específicos os resultados esperados são ao objeto auditado (evitando generalidades)."
+    )
+    aderencia_objetivo: CriterioAvaliacao = Field(
+        description="Aderência direta dos itens ao objetivo da auditoria."
+    )
+    fundamentacao: CriterioAvaliacao = Field(
+        description="Solidez da fundamentação e uso de evidências literais verificáveis."
+    )
+    clareza: CriterioAvaliacao = Field(
+        description="Clareza, concisão, uso de verbos no infinitivo e adequação ao estilo de auditoria pública."
+    )
+    parecer_geral: str = Field(description="Síntese imparcial da qualidade técnica em 2 a 3 frases.")
+    pontos_fortes: list[str] = Field(description="Até 3 pontos fortes objetivos.")
+    pontos_melhoria: list[str] = Field(description="Até 3 pontos de melhoria ou riscos de qualidade.")

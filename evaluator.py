@@ -85,11 +85,16 @@ def compare_results(results: list[dict]) -> pd.DataFrame:
         items = data.get("resultado_esperado_gerado", {}).get("itens", [])
         ev = result.get("evidence_check", {})
         review = result.get("auditor_review")
+        judge = result.get("ai_judge")
         params = result.get("parameters") or {}
         if review and review.get("total", 0) > 0:
             assertiveness_str = f"{review['taxa_assertividade']:.0f}% ({review['aprovados']}/{review['total']})"
         else:
             assertiveness_str = "Não revisado" if data else "—"
+        if judge and judge.get("nota_geral") is not None:
+            judge_str = f"{judge['nota_geral']}% ({judge.get('judge_model', 'IA')})"
+        else:
+            judge_str = "Não avaliado" if data else "—"
         rows.append({
             "Experimento": result["experiment"],
             "Modelo": result.get("model", ""),
@@ -100,6 +105,7 @@ def compare_results(results: list[dict]) -> pd.DataFrame:
             "Itens gerados": len(items),
             "Evidências verificadas": f"{ev['verificadas']}/{ev['total']}" if ev else "—",
             "Assertividade (auditor)": assertiveness_str,
+            "Nota IA (juiz)": judge_str,
             "Melhor no geral": (data.get("comparacao") or {}).get("melhor_no_geral", "sem seção original")
             if data
             else "—",
