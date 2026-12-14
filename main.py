@@ -902,7 +902,7 @@ def _render_revision_export_tab(
 
             st.caption("Itens propostos")
             for item_idx, text_val in enumerate(default_items):
-                col_chk, col_txt = st.columns([0.08, 0.92], vertical_alignment="center")
+                col_chk, col_txt = st.columns([0.08, 0.92], vertical_alignment="top")
                 with col_chk:
                     keep = st.checkbox(
                         f"Incluir item {item_idx + 1}",
@@ -911,9 +911,11 @@ def _render_revision_export_tab(
                         label_visibility="collapsed",
                     )
                 with col_txt:
-                    edited = st.text_input(
+                    est_height = max(68, min(160, 26 + (len(text_val) // 58 + 1) * 22))
+                    edited = st.text_area(
                         f"Texto do item {item_idx + 1}",
                         value=text_val,
+                        height=est_height,
                         key=f"{key_base}_{base_slug}_txt_{item_idx}",
                         label_visibility="collapsed",
                     )
@@ -964,7 +966,7 @@ def _render_revision_export_tab(
                 "Registrar avaliação",
                 icon=":material/fact_check:",
                 width="stretch",
-                type="secondary",
+                type="primary",
                 key=f"{key_base}_register_review",
                 disabled=live_stats["total"] == 0,
             ):
