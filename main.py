@@ -1063,22 +1063,18 @@ def _render_experiment_tab(result: dict, source_name: str, exp_idx: int, run_id:
         if saved_review and saved_review.get("total", 0) > 0
         else ""
     )
+    status_cls = "status-chip-danger" if result.get("error") else "status-chip-ok"
+    status_txt = "✕ Falha na execução" if result.get("error") else f"✓ Concluído em {result.get('duration_seconds', 0):.1f}s"
+    status_chip = f'<span class="status-chip {status_cls}">{status_txt}</span>'
 
     st.markdown(
-        f"""
-        <div class="exp-header">
-            <div>
-                <div class="exp-title">{html.escape(result['experiment'])}</div>
-                <div class="exp-meta">Modelo <code>{html.escape(result.get('model', ''))}</code> · Parâmetros: <code>{html.escape(params_str)}</code></div>
-            </div>
-            <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
-                {review_chip}
-                <span class="status-chip {'status-chip-danger' if result.get('error') else 'status-chip-ok'}">
-                    {'✕ Falha na execução' if result.get('error') else f"✓ Concluído em {result.get('duration_seconds', 0):.1f}s"}
-                </span>
-            </div>
-        </div>
-        """,
+        f'<div class="exp-header">'
+        f'<div>'
+        f'<div class="exp-title">{html.escape(result["experiment"])}</div>'
+        f'<div class="exp-meta">Modelo <code>{html.escape(result.get("model", ""))}</code> · Parâmetros: <code>{html.escape(params_str)}</code></div>'
+        f'</div>'
+        f'<div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">{review_chip}{status_chip}</div>'
+        f'</div>',
         unsafe_allow_html=True,
     )
 
