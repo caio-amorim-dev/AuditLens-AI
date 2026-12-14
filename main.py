@@ -613,13 +613,16 @@ def _render_document_input() -> tuple[str, str | None]:
 
         if source_name and full_text:
             word_count = len(full_text.split())
+            char_str = f"{len(full_text):,}".replace(",", ".")
+            word_str = f"{word_count:,}".replace(",", ".")
             st.markdown(
                 f"""
-                <div style="display:flex; flex-wrap:wrap; gap:0.45rem; align-items:center; margin-top:0.5rem;">
-                    <span class="status-chip status-chip-ok">✓ Documento pronto</span>
-                    <span class="status-chip status-chip-neutral">{html.escape(source_name)}</span>
-                    <span class="status-chip status-chip-info">{len(full_text):,} caracteres</span>
-                    <span class="status-chip status-chip-neutral">~{word_count:,} palavras</span>
+                <div class="doc-ready-bar">
+                    <div class="doc-ready-main">
+                        <div class="doc-ready-name">{html.escape(source_name)}</div>
+                        <div class="doc-ready-meta">{char_str} caracteres · ~{word_str} palavras</div>
+                    </div>
+                    <span class="status-chip status-chip-ok">● Pronto para análise</span>
                 </div>
                 """,
                 unsafe_allow_html=True,
@@ -921,10 +924,24 @@ def _render_experiment_tab(result: dict, source_name: str, exp_idx: int, run_id:
     )
 
     if result.get("error"):
-        st.error(result["error"])
-        st.caption(
-            "Ajuste o modelo ou os parâmetros na tela **Configurações** e reexecute apenas este experimento."
-        )
+        err_text = str(result["error"])
+        exec_time = result.get("executed_at")
+        attempts = result.get("attempts", 1)
+        meta_parts = []
+        if exec_time:
+            meta_parts.append(f"Executado às {exec_time}")
+        if attempts > 1:
+            meta_parts.append(f"{attempts} tentativas realizadas")
+        if meta_parts:
+            st.caption(" · ".join(meta_parts))
+
+        if "503" in err_text or "UNAVAILABLE" in err_text:
+            st.warning(
+                "A API Gemini retornou **503 UNAVAILABLE** (pico temporário de demanda neste modelo). "
+                "O app tentou automaticamente novamente sem sucesso. Aguarde alguns instantes ou selecione outro modelo "
+                "(por exemplo, `gemini-2.5-flash`) na tela **Configurações**."
+            )
+        st.error(err_text)
         return
 
     data = result["data"]
@@ -1226,6 +1243,7 @@ def _render_analysis_view() -> None:
                 else "Ative ao menos 1 experimento em Configurações"
             )
 
+            st.markdown("<div style='height:0.35rem'></div>", unsafe_allow_html=True)
             run_clicked = st.button(
                 btn_label,
                 icon=":material/play_arrow:",
@@ -1242,6 +1260,8 @@ def _render_analysis_view() -> None:
         _render_active_config_card(api_key=api_key, experiments_cfg=experiments_cfg)
 
     if run_clicked and source_name and full_text:
+        st.session_state.pop("results", None)
+        st.session_state.pop("loaded_from_history", None)
         n_active = len(active_experiments)
         with st.status(
             f"Executando {n_active} experimento(s) na API Gemini...",
@@ -1259,6 +1279,23 @@ def _render_analysis_view() -> None:
                     f":material/hourglass_top: **[{idx}/{total}]** Iniciando **{exp['name']}** (`{exp['model']}`)..."
                 )
 
+            def _on_retry(
+                idx: int,
+                total: int,
+                exp: dict,
+                next_attempt: int,
+                max_attempts: int,
+                wait_seconds: int,
+            ) -> None:
+                progress_bar.progress(
+                    (idx - 1) / total,
+                    text=f"Modelo ocupado — nova tentativa {next_attempt}/{max_attempts} em {wait_seconds}s...",
+                )
+                log_area.write(
+                    f":material/sync: **[{idx}/{total}]** Modelo `{exp['model']}` sobrecarregado (503/429). "
+                    f"Tentativa **{next_attempt}/{max_attempts}** em {wait_seconds}s..."
+                )
+
             def _on_complete(idx: int, total: int, res: dict) -> None:
                 if res.get("data"):
                     res["evidence_check"] = check_evidences(res["data"], full_text)
@@ -1269,9 +1306,10 @@ def _render_analysis_view() -> None:
                         f"**{ev['verificadas']}/{ev['total']}**."
                     )
                 else:
+                    attempts = res.get("attempts", 1)
                     log_area.write(
-                        f":material/error: **[{idx}/{total}]** **{res['experiment']}** falhou em "
-                        f"{res.get('duration_seconds', 0):.1f}s."
+                        f":material/error: **[{idx}/{total}]** **{res['experiment']}** falhou após "
+                        f"{attempts} tentativa(s) ({res.get('duration_seconds', 0):.1f}s)."
                     )
                 progress_bar.progress(idx / total, text=f"Progresso: {idx}/{total} concluídos")
 
@@ -1281,6 +1319,7 @@ def _render_analysis_view() -> None:
                     api_key=api_key,
                     experiments=active_experiments,
                     on_experiment_start=_on_start,
+                    on_experiment_retry=_on_retry,
                     on_experiment_complete=_on_complete,
                 )
             except Exception as exc:
@@ -1293,7 +1332,7 @@ def _render_analysis_view() -> None:
             status_box.update(
                 label=f"Análise finalizada — {ok_count}/{len(results)} experimento(s) concluído(s).",
                 state=final_state,
-                expanded=False,
+                expanded=(ok_count == 0),
             )
 
         st.session_state["results"] = results

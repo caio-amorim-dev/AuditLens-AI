@@ -410,6 +410,37 @@ section[data-testid="stFileUploaderDropzone"]:hover {
     margin-bottom: 0.85rem;
 }
 
+/* Document ready summary bar */
+.doc-ready-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.85rem;
+    flex-wrap: wrap;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.72rem 0.95rem;
+    margin: 0.85rem 0 0.85rem 0;
+}
+.doc-ready-main {
+    min-width: 0;
+    flex: 1 1 240px;
+}
+.doc-ready-name {
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--text);
+    line-height: 1.35;
+    word-break: break-word;
+}
+.doc-ready-meta {
+    font-size: 0.77rem;
+    color: var(--muted);
+    margin-top: 0.18rem;
+    font-variant-numeric: tabular-nums;
+}
+
 /* Empty State */
 .empty-state {
     background: var(--surface);

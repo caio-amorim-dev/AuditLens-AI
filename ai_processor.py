@@ -1,5 +1,6 @@
 import json
 import time
+from datetime import datetime
 from typing import Callable, Optional
 from google import genai
 from google.genai import types
@@ -7,6 +8,16 @@ from google.genai import types
 from config import EXPERIMENTS
 from prompt import SYSTEM_INSTRUCTION, build_user_prompt
 from schemas import AnaliseDocumento
+
+_RETRY_DELAYS_SECONDS = (2, 5)
+
+
+def _is_transient_error(exc: Exception) -> bool:
+    msg = f"{type(exc).__name__}: {exc}".lower()
+    return any(
+        token in msg
+        for token in ("503", "unavailable", "high demand", "overloaded", "temporarily", "429", "resource_exhausted")
+    )
 
 
 def _extract_json(text: str) -> dict:
@@ -52,6 +63,7 @@ def run_experiments(
     api_key: str,
     experiments: Optional[list[dict]] = None,
     on_experiment_start: Optional[Callable[[int, int, dict], None]] = None,
+    on_experiment_retry: Optional[Callable[[int, int, dict, int, int, int], None]] = None,
     on_experiment_complete: Optional[Callable[[int, int, dict], None]] = None,
 ) -> list[dict]:
     clean_key = (api_key or "").strip()
@@ -69,6 +81,7 @@ def run_experiments(
     contents = build_user_prompt(document_text)
     results = []
     total = len(selected_experiments)
+    max_attempts = 1 + len(_RETRY_DELAYS_SECONDS)
 
     for index, experiment in enumerate(selected_experiments, start=1):
         if on_experiment_start:
@@ -84,22 +97,40 @@ def run_experiments(
             "experiment": experiment["name"],
             "model": experiment["model"],
             "parameters": params,
+            "executed_at": datetime.now().strftime("%H:%M:%S"),
         }
-        try:
-            response = client.models.generate_content(
-                model=experiment["model"],
-                contents=contents,
-                config=types.GenerateContentConfig(
-                    system_instruction=SYSTEM_INSTRUCTION,
-                    response_mime_type="application/json",
-                    response_schema=AnaliseDocumento,
-                    **params,
-                ),
-            )
-            result["raw_response"] = response.text or ""
-            result["data"] = _parse_response(response)
-        except Exception as exc:
-            result["error"] = f"{type(exc).__name__}: {exc}"
+
+        last_exc: Optional[Exception] = None
+        for attempt in range(1, max_attempts + 1):
+            try:
+                response = client.models.generate_content(
+                    model=experiment["model"],
+                    contents=contents,
+                    config=types.GenerateContentConfig(
+                        system_instruction=SYSTEM_INSTRUCTION,
+                        response_mime_type="application/json",
+                        response_schema=AnaliseDocumento,
+                        **params,
+                    ),
+                )
+                result["raw_response"] = response.text or ""
+                result["data"] = _parse_response(response)
+                result["attempts"] = attempt
+                last_exc = None
+                break
+            except Exception as exc:
+                last_exc = exc
+                if attempt < max_attempts and _is_transient_error(exc):
+                    wait_seconds = _RETRY_DELAYS_SECONDS[attempt - 1]
+                    if on_experiment_retry:
+                        on_experiment_retry(index, total, experiment, attempt + 1, max_attempts, wait_seconds)
+                    time.sleep(wait_seconds)
+                    continue
+                break
+
+        if last_exc is not None:
+            result["error"] = f"{type(last_exc).__name__}: {last_exc}"
+            result["attempts"] = attempt
 
         result["duration_seconds"] = time.time() - started
         results.append(result)
