@@ -1,5 +1,6 @@
 import json
 import time
+from typing import Callable, Optional
 from google import genai
 from google.genai import types
 
@@ -46,16 +47,33 @@ def _parse_response(response) -> dict:
     return parsed.model_dump()
 
 
-def run_experiments(document_text: str, api_key: str) -> list[dict]:
+def run_experiments(
+    document_text: str,
+    api_key: str,
+    experiments: Optional[list[dict]] = None,
+    on_experiment_start: Optional[Callable[[int, int, dict], None]] = None,
+    on_experiment_complete: Optional[Callable[[int, int, dict], None]] = None,
+) -> list[dict]:
     clean_key = (api_key or "").strip()
     if not clean_key:
         raise ValueError("Chave da API Gemini não informada.")
 
+    selected_experiments = [
+        exp for exp in (experiments if experiments is not None else EXPERIMENTS)
+        if exp.get("enabled", True)
+    ]
+    if not selected_experiments:
+        raise ValueError("Nenhum experimento ativo foi selecionado.")
+
     client = genai.Client(api_key=clean_key)
     contents = build_user_prompt(document_text)
     results = []
+    total = len(selected_experiments)
 
-    for experiment in EXPERIMENTS:
+    for index, experiment in enumerate(selected_experiments, start=1):
+        if on_experiment_start:
+            on_experiment_start(index, total, experiment)
+
         started = time.time()
         params = {
             key: experiment[key]
@@ -82,7 +100,11 @@ def run_experiments(document_text: str, api_key: str) -> list[dict]:
             result["data"] = _parse_response(response)
         except Exception as exc:
             result["error"] = f"{type(exc).__name__}: {exc}"
+
         result["duration_seconds"] = time.time() - started
         results.append(result)
+
+        if on_experiment_complete:
+            on_experiment_complete(index, total, result)
 
     return results
