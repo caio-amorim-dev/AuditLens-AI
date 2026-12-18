@@ -2,50 +2,15 @@ import base64
 import copy
 import hashlib
 import html
-import importlib
 import json
 import os
 import re
-import sys
 import threading
 import uuid
 from datetime import datetime
 from pathlib import Path
 
 import streamlit as st
-
-_LOCAL_MODULES = (
-    "schemas",
-    "prompt",
-    "config",
-    "document_reader",
-    "evaluator",
-    "exporter",
-    "theme",
-    "ui_styles",
-    "telemetry",
-    "ai_processor",
-)
-
-
-def _sync_local_modules() -> None:
-    """Recarrega módulos locais já em memória quando atualizados em disco (ex.: hot-reload no Streamlit Cloud)."""
-    for mod_name in _LOCAL_MODULES:
-        mod = sys.modules.get(mod_name)
-        mod_file = getattr(mod, "__file__", None) if mod is not None else None
-        if not mod_file:
-            continue
-        try:
-            mtime = os.path.getmtime(mod_file)
-        except OSError:
-            continue
-        prev_mtime = getattr(mod, "_auditlens_loaded_mtime", None)
-        if prev_mtime != mtime:
-            reloaded = importlib.reload(mod)
-            setattr(reloaded, "_auditlens_loaded_mtime", mtime)
-
-
-_sync_local_modules()
 
 from ai_processor import run_experiments, run_judge_evaluation
 from config import EXPERIMENTS, SUGGESTED_MODELS
@@ -61,15 +26,6 @@ from ui_styles import (
     render_page_header,
 )
 from theme import apply_native_theme
-
-for _mod_name in _LOCAL_MODULES:
-    _mod = sys.modules.get(_mod_name)
-    _mod_file = getattr(_mod, "__file__", None) if _mod is not None else None
-    if _mod_file and getattr(_mod, "_auditlens_loaded_mtime", None) is None:
-        try:
-            setattr(_mod, "_auditlens_loaded_mtime", os.path.getmtime(_mod_file))
-        except OSError:
-            pass
 
 BASE_DIR = Path(__file__).resolve().parent
 ASSETS_DIR = BASE_DIR / "assets"
