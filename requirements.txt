@@ -1,4 +1,4 @@
-# Dependências do AuditLens AI (v1.2.2)
+# Dependências do AuditLens AI (v1.2.3)
 streamlit>=1.49.0
 google-genai>=1.0.0
 pydantic>=2.0

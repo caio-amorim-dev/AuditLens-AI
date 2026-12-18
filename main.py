@@ -1030,7 +1030,22 @@ def _render_settings_view() -> None:
     )
 
 
-def _render_document_input() -> tuple[str, str | None, str, int]:
+def _render_document_input(
+    api_key: str,
+    active_experiments: list[dict],
+    is_running: bool,
+) -> tuple[str, str | None, str, int, bool]:
+    n_active = len(active_experiments)
+    can_run = bool(api_key) and n_active > 0 and not is_running
+    if is_running:
+        btn_label = "Análise em andamento em segundo plano..."
+    elif n_active > 0:
+        btn_label = f"Executar análise ({n_active} experimento{'s' if n_active != 1 else ''})"
+    else:
+        btn_label = "Ative ao menos 1 experimento em Configurações"
+
+    run_clicked = False
+
     with st.container(border=True, key="card_home_input"):
         st.markdown(
             """
@@ -1060,6 +1075,7 @@ def _render_document_input() -> tuple[str, str | None, str, int]:
         full_text = ""
         source_name: str | None = None
         input_mode = "direct" if source == "Colar texto" else "document"
+        target_items = int(st.session_state.get("target_items_slider", 5))
 
         if source == "Colar texto":
             with st.form("form_colar_texto", border=False):
@@ -1081,38 +1097,49 @@ def _render_document_input() -> tuple[str, str | None, str, int]:
                     height=150,
                     placeholder="Cole contextualização, riscos, normas, metas, descritivo do processo ou qualquer outra informação relevante...",
                 )
-                submitted_text = st.form_submit_button(
-                    "Confirmar informações",
-                    icon=":material/check_circle:",
-                    type="secondary",
+                target_items = st.slider(
+                    "Quantidade base de resultados esperados",
+                    min_value=1,
+                    max_value=10,
+                    value=target_items,
+                    step=1,
+                    key="target_items_slider",
+                    help="Quantidade desejada como referência. Se não houver conteúdo pertinente para gerar todos, o modelo gerará o máximo adequado.",
+                )
+                submitted_run = st.form_submit_button(
+                    btn_label,
+                    icon=":material/hourglass_top:" if is_running else ":material/play_arrow:",
+                    type="primary",
                     width="stretch",
+                    disabled=not can_run,
                 )
 
-            if submitted_text:
+            if not api_key:
+                st.caption("Informe sua chave Gemini na tela **Configurações** para habilitar a execução.")
+
+            if submitted_run:
                 st.session_state["pasted_objeto"] = objeto_input.strip()
                 st.session_state["pasted_objetivo"] = objetivo_input.strip()
                 st.session_state["pasted_extra"] = extra_input.strip()
                 if not st.session_state["pasted_objeto"] or not st.session_state["pasted_objetivo"]:
-                    st.session_state["pasted_confirmed"] = False
                     st.warning(
-                        "Preencha os campos obrigatórios **Objeto da auditoria** e **Objetivo da auditoria** para confirmar."
+                        "Preencha os campos obrigatórios **Objeto da auditoria** e **Objetivo da auditoria** para executar a análise."
                     )
                 else:
-                    st.session_state["pasted_confirmed"] = True
+                    run_clicked = True
 
-            if st.session_state.get("pasted_confirmed"):
-                saved_objeto = st.session_state.get("pasted_objeto", "").strip()
-                saved_objetivo = st.session_state.get("pasted_objetivo", "").strip()
-                saved_extra = st.session_state.get("pasted_extra", "").strip()
-                if saved_objeto and saved_objetivo:
-                    parts = [
-                        f"OBJETO DA AUDITORIA:\n{saved_objeto}",
-                        f"OBJETIVO DA AUDITORIA:\n{saved_objetivo}",
-                    ]
-                    if saved_extra:
-                        parts.append(f"INFORMAÇÕES ADICIONAIS:\n{saved_extra}")
-                    full_text = "\n\n".join(parts)
-                    source_name = "Texto colado"
+            saved_objeto = (objeto_input if submitted_run else st.session_state.get("pasted_objeto", "")).strip()
+            saved_objetivo = (objetivo_input if submitted_run else st.session_state.get("pasted_objetivo", "")).strip()
+            saved_extra = (extra_input if submitted_run else st.session_state.get("pasted_extra", "")).strip()
+            if saved_objeto and saved_objetivo:
+                parts = [
+                    f"OBJETO DA AUDITORIA:\n{saved_objeto}",
+                    f"OBJETIVO DA AUDITORIA:\n{saved_objetivo}",
+                ]
+                if saved_extra:
+                    parts.append(f"INFORMAÇÕES ADICIONAIS:\n{saved_extra}")
+                full_text = "\n\n".join(parts)
+                source_name = "Texto colado"
 
         elif source == "Enviar arquivo":
             uploaded = st.file_uploader(
@@ -1125,14 +1152,25 @@ def _render_document_input() -> tuple[str, str | None, str, int]:
                     full_text = read_document(uploaded.getvalue(), uploaded.name)
                 except Exception as exc:
                     st.error(f"Erro ao ler o documento: {exc}")
-                    return "", None, input_mode, int(st.session_state.get("target_items_slider", 5))
+                    return "", None, input_mode, target_items, False
                 if not full_text.strip():
                     st.warning(
                         "Não foi possível extrair texto. Este aplicativo não executa OCR; "
                         "utilize um PDF pesquisável, um DOCX ou cole o texto manualmente."
                     )
-                    return "", None, input_mode, int(st.session_state.get("target_items_slider", 5))
+                    return "", None, input_mode, target_items, False
                 source_name = uploaded.name
+
+            st.markdown("<div style='height:0.35rem'></div>", unsafe_allow_html=True)
+            target_items = st.slider(
+                "Quantidade base de resultados esperados",
+                min_value=1,
+                max_value=10,
+                value=target_items,
+                step=1,
+                key="target_items_slider",
+                help="Quantidade desejada como referência. Se não houver conteúdo pertinente para gerar todos, o modelo gerará o máximo adequado.",
+            )
 
         else:
             local_docs = _list_local_documents()
@@ -1152,37 +1190,40 @@ def _render_document_input() -> tuple[str, str | None, str, int]:
                         full_text = read_document(selected_doc.read_bytes(), selected_doc.name)
                     except Exception as exc:
                         st.error(f"Erro ao ler `{selected_doc.name}`: {exc}")
-                        return "", None, input_mode, int(st.session_state.get("target_items_slider", 5))
+                        return "", None, input_mode, target_items, False
                     if not full_text.strip():
                         st.warning(f"Não foi possível extrair texto de `{selected_doc.name}`.")
-                        return "", None, input_mode, int(st.session_state.get("target_items_slider", 5))
+                        return "", None, input_mode, target_items, False
                     source_name = selected_doc.name
 
-        st.markdown("<div style='height:0.35rem'></div>", unsafe_allow_html=True)
-        target_items = st.slider(
-            "Quantidade base de resultados esperados",
-            min_value=1,
-            max_value=10,
-            value=int(st.session_state.get("target_items_slider", 5)),
-            step=1,
-            key="target_items_slider",
-            help="Quantidade desejada como referência. Se não houver conteúdo pertinente para gerar todos, o modelo gerará o máximo adequado.",
-        )
+            st.markdown("<div style='height:0.35rem'></div>", unsafe_allow_html=True)
+            target_items = st.slider(
+                "Quantidade base de resultados esperados",
+                min_value=1,
+                max_value=10,
+                value=target_items,
+                step=1,
+                key="target_items_slider",
+                help="Quantidade desejada como referência. Se não houver conteúdo pertinente para gerar todos, o modelo gerará o máximo adequado.",
+            )
 
         if source_name and full_text:
             word_count = len(full_text.split())
             char_str = f"{len(full_text):,}".replace(",", ".")
             word_str = f"{word_count:,}".replace(",", ".")
+            name_html = (
+                ""
+                if input_mode == "direct"
+                else f'<div class="doc-ready-name">{html.escape(source_name)}</div>'
+            )
             st.markdown(
-                f"""
-                <div class="doc-ready-bar">
-                    <div class="doc-ready-main">
-                        <div class="doc-ready-name">{html.escape(source_name)}</div>
-                        <div class="doc-ready-meta">{char_str} caracteres · ~{word_str} palavras</div>
-                    </div>
-                    <span class="status-chip status-chip-ok">● Pronto para análise</span>
-                </div>
-                """,
+                f'<div class="doc-ready-bar">'
+                f'<div class="doc-ready-main">'
+                f'{name_html}'
+                f'<div class="doc-ready-meta">{char_str} caracteres · ~{word_str} palavras</div>'
+                f'</div>'
+                f'<span class="status-chip status-chip-ok">● Pronto para análise</span>'
+                f'</div>',
                 unsafe_allow_html=True,
             )
             with st.expander("Prévia do texto que será enviado à IA", expanded=False):
@@ -1194,7 +1235,19 @@ def _render_document_input() -> tuple[str, str | None, str, int]:
                         "(o texto completo será enviado à API)."
                     )
 
-    return full_text, source_name, input_mode, int(target_items)
+        if input_mode != "direct" and source_name and full_text:
+            st.markdown("<div style='height:0.35rem'></div>", unsafe_allow_html=True)
+            run_clicked = st.button(
+                btn_label,
+                icon=":material/hourglass_top:" if is_running else ":material/play_arrow:",
+                type="primary",
+                width="stretch",
+                disabled=not can_run,
+            )
+            if not api_key:
+                st.caption("Informe sua chave Gemini na tela **Configurações** para habilitar a execução.")
+
+    return full_text, source_name, input_mode, int(target_items), run_clicked
 
 
 def _render_active_config_card(api_key: str, experiments_cfg: list[dict]) -> None:
@@ -3341,7 +3394,11 @@ def _render_analysis_view() -> None:
 
         col_input, col_cfg = st.columns([1.8, 1], gap="large", vertical_alignment="top")
         with col_input:
-            full_text, source_name, input_mode, target_items = _render_document_input()
+            full_text, source_name, input_mode, target_items, run_clicked = _render_document_input(
+                api_key=api_key,
+                active_experiments=active_experiments,
+                is_running=is_running,
+            )
 
             doc_hash = ""
             if source_name and full_text:
@@ -3353,28 +3410,6 @@ def _render_analysis_view() -> None:
                     st.toast("Novo documento detectado — resultados anteriores limpos.", icon=":material/sync:")
                 if not is_running:
                     st.session_state["active_doc_hash"] = doc_hash
-
-                n_active = len(active_experiments)
-                can_run = bool(api_key) and n_active > 0 and not is_running
-                if is_running:
-                    btn_label = "Análise em andamento em segundo plano..."
-                elif n_active > 0:
-                    btn_label = f"Executar análise ({n_active} experimento{'s' if n_active != 1 else ''})"
-                else:
-                    btn_label = "Ative ao menos 1 experimento em Configurações"
-
-                st.markdown("<div style='height:0.35rem'></div>", unsafe_allow_html=True)
-                run_clicked = st.button(
-                    btn_label,
-                    icon=":material/hourglass_top:" if is_running else ":material/play_arrow:",
-                    type="primary",
-                    width="stretch",
-                    disabled=not can_run,
-                )
-                if not api_key:
-                    st.caption("Informe sua chave Gemini na tela **Configurações** para habilitar a execução.")
-            else:
-                run_clicked = False
 
         with col_cfg:
             _render_active_config_card(api_key=api_key, experiments_cfg=experiments_cfg)
