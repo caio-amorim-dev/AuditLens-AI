@@ -8,6 +8,7 @@ import os
 import re
 import sys
 import threading
+import uuid
 from datetime import datetime
 from pathlib import Path
 
@@ -22,6 +23,7 @@ _LOCAL_MODULES = (
     "exporter",
     "theme",
     "ui_styles",
+    "telemetry",
     "ai_processor",
 )
 
@@ -50,6 +52,7 @@ from config import EXPERIMENTS, SUGGESTED_MODELS
 from document_reader import SUPPORTED_EXTENSIONS, read_document
 from evaluator import check_evidences, compare_results, compute_auditor_assertiveness
 from exporter import build_docx_export, build_markdown_export, build_plain_text_section
+from telemetry import build_metric_event, send_quality_metrics
 from ui_styles import (
     inject_saas_styles,
     render_comparison_card,
@@ -265,6 +268,8 @@ def _init_session_state() -> None:
         st.session_state["run_id"] = 0
     if "show_input_panel" not in st.session_state:
         st.session_state["show_input_panel"] = True
+    if "anon_session_id" not in st.session_state:
+        st.session_state["anon_session_id"] = uuid.uuid4().hex[:8]
 
 
 def _get_api_origin() -> str:
@@ -2343,6 +2348,12 @@ def _render_unified_revision_export_tab(results: list[dict], source_name: str, r
 
         overall_stats = compute_auditor_assertiveness(all_orig, all_decs)
         saved_path = _save_current_results_to_disk(results, source_name)
+        anon_sid = st.session_state.get("anon_session_id", "anon")
+        metric_events = [
+            build_metric_event(r, event_type="avaliacao_auditor", session_id=anon_sid)
+            for _, r in ok_entries
+        ]
+        send_quality_metrics(metric_events)
         return overall_stats, saved_path
 
     # ── ETAPA 1: Curadoria de todos os resultados gerados ───────────────
@@ -2614,6 +2625,10 @@ def _render_unified_revision_export_tab(results: list[dict], source_name: str, r
                             )
                             target_res["ai_judge"] = judge_res
                             saved_path = _save_current_results_to_disk(results, source_name)
+                            anon_sid = st.session_state.get("anon_session_id", "anon")
+                            send_quality_metrics(
+                                [build_metric_event(target_res, event_type="avaliacao_ia_juiz", session_id=anon_sid)]
+                            )
                             st.session_state["pending_toast"] = (
                                 f"Avaliação com IA salva ({selected_judge}: {judge_res['nota_geral']}% · {saved_path.name}).",
                                 ":material/psychology:",
