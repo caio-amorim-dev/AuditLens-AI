@@ -526,6 +526,158 @@ div[data-testid="stMetricDelta"] {
 .empty-state-sub strong {
     color: var(--text);
 }
+
+/* Model attribution strip */
+.model-context-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.65rem 0.95rem;
+    margin-bottom: 0.85rem;
+    font-size: 0.86rem;
+    color: var(--text-secondary);
+}
+.model-context-strip strong {
+    color: var(--text);
+}
+.model-context-hint {
+    font-size: 0.8rem;
+    color: var(--muted);
+}
+
+/* Prominent next-step CTA card */
+.cta-next-box {
+    background: var(--accent-soft);
+    border: 1px solid var(--accent-border);
+    border-radius: 12px;
+    padding: 1rem 1.15rem;
+    margin-top: 1rem;
+    margin-bottom: 0.5rem;
+}
+.cta-next-eyebrow {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 0.2rem;
+}
+.cta-next-title {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text);
+    margin: 0 0 0.2rem 0;
+}
+.cta-next-desc {
+    font-size: 0.84rem;
+    color: var(--text-secondary);
+    margin: 0;
+}
+
+/* Guided 3-step wizard indicator */
+.wizard-steps {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.6rem;
+    margin-bottom: 1.1rem;
+}
+.wizard-step {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.65rem 0.85rem;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--muted);
+}
+.wizard-step-active {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--text);
+}
+.wizard-step-done {
+    border-color: var(--success-border);
+    background: var(--success-bg);
+    color: var(--success-text);
+}
+.wizard-step-num {
+    width: 1.55rem;
+    height: 1.55rem;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.78rem;
+    font-weight: 700;
+    flex-shrink: 0;
+    background: var(--surface-subtle);
+    color: var(--muted);
+    border: 1px solid var(--border);
+}
+.wizard-step-active .wizard-step-num {
+    background: var(--accent);
+    color: var(--surface);
+    border-color: var(--accent);
+}
+.wizard-step-done .wizard-step-num {
+    background: var(--success-text);
+    color: var(--surface);
+    border-color: var(--success-text);
+}
+.wizard-step-label {
+    font-size: 0.84rem;
+    font-weight: 600;
+    line-height: 1.25;
+}
+.wizard-step-sub {
+    font-size: 0.75rem;
+    color: var(--muted);
+    line-height: 1.25;
+}
+.wizard-step-active .wizard-step-sub {
+    color: var(--text-secondary);
+}
+.wizard-step-done .wizard-step-sub {
+    color: var(--success-text);
+}
+
+/* Highlighted result cards */
+.results-lead {
+    font-size: 0.96rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    margin: 0.15rem 0 0.75rem 0;
+}
+.result-card-body {
+    border-left: 3px solid var(--accent);
+    padding-left: 0.8rem;
+    margin-bottom: 0.5rem;
+}
+.result-card-num {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--accent);
+    background: var(--accent-soft);
+    border: 1px solid var(--accent-border);
+    border-radius: 999px;
+    padding: 0.12rem 0.5rem;
+    margin-bottom: 0.45rem;
+}
+.result-card-text {
+    font-size: 0.97rem;
+    font-weight: 500;
+    line-height: 1.5;
+    color: var(--text);
+    margin: 0;
+}
 """
 
 

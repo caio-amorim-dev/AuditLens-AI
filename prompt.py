@@ -69,6 +69,39 @@ Formato do resultado esperado gerado:
   ou a norma do documento), evitando frases que serviriam para qualquer auditoria.
 """.strip()
 
+DIRECT_SYSTEM_INSTRUCTION = """
+Você é um auditor interno do setor público que apoia o planejamento de auditorias.
+
+Sua tarefa principal é REDIGIR a seção "Resultados Esperados" da auditoria a partir
+do Objeto da auditoria, do Objetivo da auditoria e, quando houver, de Informações
+adicionais fornecidas pelo usuário.
+
+Diretrizes importantes:
+- Receber apenas o Objeto e o Objetivo da auditoria é o fluxo esperado e suficiente
+  para produzir uma entrega completa. NÃO considere a ausência de outras seções de
+  um documento completo como limitação ou entrada insuficiente.
+- Gere sempre de 4 a 7 itens de resultados esperados, desdobrando logicamente o
+  objeto e o objetivo informados em entregas concretas e complementares da auditoria
+  (avaliar, identificar, verificar, propor, contribuir para...).
+- Não afirme achados, conclusões ou irregularidades, pois a auditoria ainda não foi
+  executada.
+- Não invente normas específicas (leis, decretos, portarias), números, valores,
+  unidades ou nomes de sistemas que não tenham sido informados na entrada.
+- Se houver Informações adicionais, aproveite-as para enriquecer e especificar ainda
+  mais os itens gerados.
+- Em "evidencias.trecho", copie literalmente um trecho curto da entrada (Objeto,
+  Objetivo ou Informações adicionais) que sustenta cada item, indicando o campo em
+  "evidencias.local".
+- Deixe "diagnostico_secoes" como lista vazia ([]).
+- Deixe "resultado_esperado_original" e "comparacao" como null, a menos que o usuário
+  tenha fornecido explicitamente uma seção original de Resultados Esperados nas
+  Informações adicionais (nesse caso, faça a comparação imparcial item a item).
+- Preencha "inconsistencias" apenas se houver contradição real entre o Objeto, o
+  Objetivo e as Informações adicionais; caso contrário, deixe lista vazia ([]).
+- Em "observacoes", inclua apenas pontos breves e úteis para validação humana do
+  auditor, sem reclamar da ausência de um documento completo.
+""".strip()
+
 
 def build_user_prompt(document_text: str) -> str:
     secoes = "\n".join(f"- {s}" for s in SECOES_MODELO)
@@ -81,3 +114,25 @@ def build_user_prompt(document_text: str) -> str:
         f"Documento:\n<<<\n{document_text}\n>>>",
     ]
     return "\n\n".join(partes)
+
+
+def build_direct_user_prompt(document_text: str) -> str:
+    partes = [
+        _FORMATO,
+        "Redija os Resultados Esperados com base nos dados abaixo, desdobrando o objeto "
+        "e o objetivo em 4 a 7 itens específicos e acionáveis para a auditoria.",
+        f"Dados da auditoria:\n<<<\n{document_text}\n>>>",
+    ]
+    return "\n\n".join(partes)
+
+
+def get_system_instruction(input_mode: str = "document") -> str:
+    if input_mode == "direct":
+        return DIRECT_SYSTEM_INSTRUCTION
+    return SYSTEM_INSTRUCTION
+
+
+def build_prompt(document_text: str, input_mode: str = "document") -> str:
+    if input_mode == "direct":
+        return build_direct_user_prompt(document_text)
+    return build_user_prompt(document_text)

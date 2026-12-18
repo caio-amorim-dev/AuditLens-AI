@@ -6,7 +6,7 @@ from google import genai
 from google.genai import types
 
 from config import EXPERIMENTS
-from prompt import SYSTEM_INSTRUCTION, build_user_prompt
+from prompt import build_prompt, get_system_instruction
 from schemas import AnaliseDocumento, AvaliacaoJuiz
 
 _RETRY_DELAYS_SECONDS = (2, 5)
@@ -62,6 +62,7 @@ def run_experiments(
     document_text: str,
     api_key: str,
     experiments: Optional[list[dict]] = None,
+    input_mode: str = "document",
     on_experiment_start: Optional[Callable[[int, int, dict], None]] = None,
     on_experiment_retry: Optional[Callable[[int, int, dict, int, int, int], None]] = None,
     on_experiment_complete: Optional[Callable[[int, int, dict], None]] = None,
@@ -78,7 +79,8 @@ def run_experiments(
         raise ValueError("Nenhum experimento ativo foi selecionado.")
 
     client = genai.Client(api_key=clean_key)
-    contents = build_user_prompt(document_text)
+    system_instruction = get_system_instruction(input_mode)
+    contents = build_prompt(document_text, input_mode=input_mode)
     results = []
     total = len(selected_experiments)
     max_attempts = 1 + len(_RETRY_DELAYS_SECONDS)
@@ -96,6 +98,7 @@ def run_experiments(
         result = {
             "experiment": experiment["name"],
             "model": experiment["model"],
+            "input_mode": input_mode,
             "parameters": params,
             "executed_at": datetime.now().strftime("%H:%M:%S"),
         }
@@ -107,7 +110,7 @@ def run_experiments(
                     model=experiment["model"],
                     contents=contents,
                     config=types.GenerateContentConfig(
-                        system_instruction=SYSTEM_INSTRUCTION,
+                        system_instruction=system_instruction,
                         response_mime_type="application/json",
                         response_schema=AnaliseDocumento,
                         **params,
@@ -158,6 +161,25 @@ Seja criterioso e evite inflar notas: 90+ apenas para entregas realmente prontas
 """.strip()
 
 
+DIRECT_JUDGE_SYSTEM_INSTRUCTION = """
+Você é um revisor técnico sênior de auditoria interna do setor público atuando como
+avaliador independente (LLM-as-a-Judge).
+
+Sua função é avaliar com rigor e imparcialidade a seção "Resultados Esperados" redigida
+por outro modelo de IA no modo direto (a partir apenas do Objeto e do Objetivo da
+auditoria, com eventuais informações extras opcionais, sem um documento completo de
+14 seções).
+
+Avalie de 0 a 100 em quatro critérios:
+1. especificidade: os itens são aderentes ao objeto informado (evitando generalidades vazias) sem inventar normas, números ou sistemas não fornecidos?
+2. aderencia_objetivo: os itens desdobram bem o objeto e o objetivo da auditoria em 4 a 7 entregas concretas, sem afirmar achados antecipados?
+3. fundamentacao: a fundamentação conecta logicamente cada item ao objeto, objetivo e eventuais informações extras informadas (não penalize pela ausência de um documento completo)?
+4. clareza: frases curtas, diretas, iniciadas por verbo no infinitivo e adequadas à linguagem de auditoria.
+
+Seja criterioso e evite inflar notas: 90+ apenas para entregas realmente prontas para uso com ajustes mínimos.
+""".strip()
+
+
 def _parse_judge_response(response) -> dict:
     parsed = response.parsed
     if not isinstance(parsed, AvaliacaoJuiz):
@@ -170,6 +192,7 @@ def run_judge_evaluation(
     api_key: str,
     judge_model: str = "gemini-2.5-pro",
     evidence_check: Optional[dict] = None,
+    input_mode: str = "document",
 ) -> dict:
     """Executa um agente avaliador independente sobre o resultado de um experimento."""
     clean_key = (api_key or "").strip()
@@ -177,6 +200,7 @@ def run_judge_evaluation(
         raise ValueError("Chave da API Gemini não informada.")
 
     payload_for_judge = {
+        "modo_entrada": input_mode,
         "objeto_da_auditoria": result_data.get("objeto_da_auditoria", ""),
         "objetivo": result_data.get("objetivo", ""),
         "resultado_esperado_gerado": result_data.get("resultado_esperado_gerado", {}),
@@ -190,6 +214,10 @@ def run_judge_evaluation(
         f"Dados do experimento (JSON):\n{json.dumps(payload_for_judge, ensure_ascii=False, indent=2)}"
     )
 
+    judge_instruction = (
+        DIRECT_JUDGE_SYSTEM_INSTRUCTION if input_mode == "direct" else JUDGE_SYSTEM_INSTRUCTION
+    )
+
     client = genai.Client(api_key=clean_key)
     started = time.time()
     max_attempts = 1 + len(_RETRY_DELAYS_SECONDS)
@@ -201,7 +229,7 @@ def run_judge_evaluation(
                 model=judge_model,
                 contents=user_prompt,
                 config=types.GenerateContentConfig(
-                    system_instruction=JUDGE_SYSTEM_INSTRUCTION,
+                    system_instruction=judge_instruction,
                     response_mime_type="application/json",
                     response_schema=AvaliacaoJuiz,
                     temperature=0.1,

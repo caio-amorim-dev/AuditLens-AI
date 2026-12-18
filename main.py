@@ -757,14 +757,14 @@ def _render_settings_view() -> None:
     )
 
 
-def _render_document_input() -> tuple[str, str | None]:
+def _render_document_input() -> tuple[str, str | None, str]:
     with st.container(border=True, key="card_home_input"):
         st.markdown(
             """
             <div class="section-eyebrow">Documento de Entrada</div>
             <div class="section-heading">Entendimento do Objeto</div>
             <div class="section-desc">
-                Envie um PDF pesquisável ou DOCX, cole o conteúdo ou selecione um arquivo da pasta local.
+                Preencha o objeto, o objetivo e informações extras da auditoria, envie um PDF pesquisável ou DOCX, ou selecione um arquivo da pasta local.
             </div>
             """,
             unsafe_allow_html=True,
@@ -772,22 +772,76 @@ def _render_document_input() -> tuple[str, str | None]:
 
         local_docs_available = bool(_list_local_documents())
         source_options = (
-            ["Enviar arquivo", "Colar texto"]
+            ["Colar texto", "Enviar arquivo"]
             if (_is_cloud_environment() and not local_docs_available)
-            else ["Enviar arquivo", "Colar texto", "Pasta documentos/"]
+            else ["Colar texto", "Enviar arquivo", "Pasta documentos/"]
         )
         source = st.segmented_control(
             "Origem do documento",
             options=source_options,
-            default="Enviar arquivo",
+            default="Colar texto",
             label_visibility="collapsed",
         )
-        source = source or "Enviar arquivo"
+        source = source or "Colar texto"
 
         full_text = ""
         source_name: str | None = None
+        input_mode = "direct" if source == "Colar texto" else "document"
 
-        if source == "Enviar arquivo":
+        if source == "Colar texto":
+            with st.form("form_colar_texto", border=False):
+                objeto_input = st.text_area(
+                    "1. Objeto da auditoria *",
+                    value=st.session_state.get("pasted_objeto", ""),
+                    height=90,
+                    placeholder="Ex.: Processo de gestão de contratos de tecnologia da informação...",
+                )
+                objetivo_input = st.text_area(
+                    "2. Objetivo da auditoria *",
+                    value=st.session_state.get("pasted_objetivo", ""),
+                    height=90,
+                    placeholder="Ex.: Avaliar a conformidade e a eficiência dos controles internos aplicados...",
+                )
+                extra_input = st.text_area(
+                    "3. Informações extras (opcional)",
+                    value=st.session_state.get("pasted_extra", ""),
+                    height=150,
+                    placeholder="Cole contextualização, riscos, normas, metas, descritivo do processo ou qualquer outra informação relevante...",
+                )
+                submitted_text = st.form_submit_button(
+                    "Confirmar informações",
+                    icon=":material/check_circle:",
+                    type="secondary",
+                    width="stretch",
+                )
+
+            if submitted_text:
+                st.session_state["pasted_objeto"] = objeto_input.strip()
+                st.session_state["pasted_objetivo"] = objetivo_input.strip()
+                st.session_state["pasted_extra"] = extra_input.strip()
+                if not st.session_state["pasted_objeto"] or not st.session_state["pasted_objetivo"]:
+                    st.session_state["pasted_confirmed"] = False
+                    st.warning(
+                        "Preencha os campos obrigatórios **Objeto da auditoria** e **Objetivo da auditoria** para confirmar."
+                    )
+                else:
+                    st.session_state["pasted_confirmed"] = True
+
+            if st.session_state.get("pasted_confirmed"):
+                saved_objeto = st.session_state.get("pasted_objeto", "").strip()
+                saved_objetivo = st.session_state.get("pasted_objetivo", "").strip()
+                saved_extra = st.session_state.get("pasted_extra", "").strip()
+                if saved_objeto and saved_objetivo:
+                    parts = [
+                        f"OBJETO DA AUDITORIA:\n{saved_objeto}",
+                        f"OBJETIVO DA AUDITORIA:\n{saved_objetivo}",
+                    ]
+                    if saved_extra:
+                        parts.append(f"INFORMAÇÕES ADICIONAIS:\n{saved_extra}")
+                    full_text = "\n\n".join(parts)
+                    source_name = "Texto colado"
+
+        elif source == "Enviar arquivo":
             uploaded = st.file_uploader(
                 "Arraste ou selecione um arquivo PDF ou DOCX",
                 type=list(SUPPORTED_EXTENSIONS),
@@ -798,25 +852,14 @@ def _render_document_input() -> tuple[str, str | None]:
                     full_text = read_document(uploaded.getvalue(), uploaded.name)
                 except Exception as exc:
                     st.error(f"Erro ao ler o documento: {exc}")
-                    return "", None
+                    return "", None, input_mode
                 if not full_text.strip():
                     st.warning(
                         "Não foi possível extrair texto. Este aplicativo não executa OCR; "
                         "utilize um PDF pesquisável, um DOCX ou cole o texto manualmente."
                     )
-                    return "", None
+                    return "", None, input_mode
                 source_name = uploaded.name
-
-        elif source == "Colar texto":
-            pasted = st.text_area(
-                "Cole o texto do Entendimento do Objeto",
-                height=240,
-                placeholder="OBJETO DA AUDITORIA: ...\nOBJETIVO: ...\n\nContextualização\n...",
-                label_visibility="collapsed",
-            )
-            if pasted.strip():
-                full_text = pasted.strip()
-                source_name = "Texto colado"
 
         else:
             local_docs = _list_local_documents()
@@ -836,10 +879,10 @@ def _render_document_input() -> tuple[str, str | None]:
                         full_text = read_document(selected_doc.read_bytes(), selected_doc.name)
                     except Exception as exc:
                         st.error(f"Erro ao ler `{selected_doc.name}`: {exc}")
-                        return "", None
+                        return "", None, input_mode
                     if not full_text.strip():
                         st.warning(f"Não foi possível extrair texto de `{selected_doc.name}`.")
-                        return "", None
+                        return "", None, input_mode
                     source_name = selected_doc.name
 
         if source_name and full_text:
@@ -867,7 +910,7 @@ def _render_document_input() -> tuple[str, str | None]:
                         "(o texto completo será enviado à API)."
                     )
 
-    return full_text, source_name
+    return full_text, source_name, input_mode
 
 
 def _render_active_config_card(api_key: str, experiments_cfg: list[dict]) -> None:
@@ -1009,24 +1052,80 @@ def _render_revision_export_tab(
     consolidated = comparison.get("versao_consolidada") or []
 
     key_base = f"rev_{run_id}_{exp_idx}"
+    step_key = f"{key_base}_wizard_step"
+    draft_key = f"{key_base}_draft"
+
     base_options = ["Versão gerada pela IA"]
     if consolidated:
         base_options.append("Versão consolidada sugerida")
 
-    col_edit, col_out = st.columns(2, gap="medium", vertical_alignment="top")
+    if step_key not in st.session_state:
+        st.session_state[step_key] = 1
+    current_step = int(st.session_state[step_key])
 
-    selected_items: list[str] = []
-    decisions: list[tuple[bool, str]] = []
+    # Inicializa rascunho persistente entre etapas (sobrevive à troca de etapa do wizard)
+    if draft_key not in st.session_state:
+        default_gen_items = [it["texto"] for it in generated.get("itens", [])]
+        st.session_state[draft_key] = {
+            "chosen_base": base_options[0],
+            "base_slug": "gen",
+            "default_items": default_gen_items,
+            "intro_text": generated.get("introducao", "Espera-se, ao final da auditoria:"),
+            "decisions": [(True, txt) for txt in default_gen_items],
+            "extra_item": "",
+            "selected_items": list(default_gen_items),
+        }
+    draft = st.session_state[draft_key]
 
-    with col_edit:
+    # Indicador visual das 3 etapas
+    steps_meta = [
+        (1, "1. Revisar itens", "Manter, ajustar ou adicionar"),
+        (2, "2. Avaliação", "Auditor e IA Juiz (opcional)"),
+        (3, "3. Exportar entrega", "Prévia, Word e Markdown"),
+    ]
+    step_cards_html = []
+    for s_num, s_title, s_sub in steps_meta:
+        if s_num < current_step:
+            cls = "wizard-step wizard-step-done"
+            badge_txt = "✓"
+        elif s_num == current_step:
+            cls = "wizard-step wizard-step-active"
+            badge_txt = str(s_num)
+        else:
+            cls = "wizard-step"
+            badge_txt = str(s_num)
+        step_cards_html.append(
+            f'<div class="{cls}">'
+            f'<span class="wizard-step-num">{badge_txt}</span>'
+            f'<div><div class="wizard-step-label">{s_title}</div>'
+            f'<div class="wizard-step-sub">{s_sub}</div></div>'
+            f'</div>'
+        )
+    st.markdown(
+        f'<div class="wizard-steps">{"".join(step_cards_html)}</div>',
+        unsafe_allow_html=True,
+    )
+
+    def _register_auditor_review(current_draft: dict) -> tuple[dict, Path]:
+        stats = compute_auditor_assertiveness(current_draft["default_items"], current_draft["decisions"])
+        result["auditor_review"] = {
+            **stats,
+            "base": current_draft["chosen_base"],
+            "revisado_em": datetime.now().strftime("%d/%m/%Y %H:%M"),
+            "itens_finais": list(current_draft["selected_items"]),
+        }
+        saved_path = _save_current_results_to_disk(
+            st.session_state.get("results", [result]),
+            source_name,
+        )
+        return stats, saved_path
+
+    # ── ETAPA 1: Curadoria e edição dos itens ───────────────────────────
+    if current_step == 1:
         with st.container(border=True, key=f"card_rev_items_{key_base}"):
             st.markdown(
                 """
-                <div class="section-eyebrow">Curadoria do Auditor</div>
-                <div class="section-heading">Edição dos Resultados Esperados</div>
-                <div class="section-desc">
-                    Marque os itens que deseja manter, ajuste a redação ou acrescente novos pontos.
-                </div>
+                <div class="section-heading" style="margin-bottom:0.75rem;">Revise e ajuste os Resultados Esperados</div>
                 """,
                 unsafe_allow_html=True,
             )
@@ -1035,7 +1134,7 @@ def _render_revision_export_tab(
                 chosen_base = st.segmented_control(
                     "Base inicial para revisão",
                     options=base_options,
-                    default=base_options[0],
+                    default=draft["chosen_base"] if draft["chosen_base"] in base_options else base_options[0],
                     key=f"{key_base}_base",
                     label_visibility="collapsed",
                 )
@@ -1046,27 +1145,43 @@ def _render_revision_export_tab(
             base_slug = "cons" if chosen_base == "Versão consolidada sugerida" else "gen"
             default_items = consolidated if base_slug == "cons" else [it["texto"] for it in generated.get("itens", [])]
 
+            # Se mudou a base, reinicia as decisões do rascunho para a nova base
+            if draft.get("base_slug") != base_slug:
+                draft["chosen_base"] = chosen_base
+                draft["base_slug"] = base_slug
+                draft["default_items"] = default_items
+                draft["decisions"] = [(True, txt) for txt in default_items]
+
             intro_text = st.text_input(
-                "Frase de abertura",
-                value=generated.get("introducao", "Espera-se, ao final da auditoria:"),
+                "Frase de abertura (editável)",
+                value=draft.get("intro_text", generated.get("introducao", "Espera-se, ao final da auditoria:")),
+                icon=":material/edit:",
+                placeholder="Digite a frase introdutória dos resultados esperados...",
                 key=f"{key_base}_{base_slug}_intro",
             )
 
             st.caption("Itens propostos")
+            decisions: list[tuple[bool, str]] = []
+            selected_items: list[str] = []
+            prev_decisions = draft.get("decisions") or [(True, txt) for txt in default_items]
+
             for item_idx, text_val in enumerate(default_items):
-                col_chk, col_txt = st.columns([0.08, 0.92], vertical_alignment="top")
+                init_keep, init_txt = (
+                    prev_decisions[item_idx] if item_idx < len(prev_decisions) else (True, text_val)
+                )
+                col_chk, col_txt = st.columns([0.06, 0.94], vertical_alignment="top")
                 with col_chk:
                     keep = st.checkbox(
                         f"Incluir item {item_idx + 1}",
-                        value=True,
+                        value=init_keep,
                         key=f"{key_base}_{base_slug}_keep_{item_idx}",
                         label_visibility="collapsed",
                     )
                 with col_txt:
-                    est_height = max(68, min(160, 26 + (len(text_val) // 58 + 1) * 22))
+                    est_height = max(68, min(140, 26 + (len(init_txt) // 78 + 1) * 22))
                     edited = st.text_area(
                         f"Texto do item {item_idx + 1}",
-                        value=text_val,
+                        value=init_txt,
                         height=est_height,
                         key=f"{key_base}_{base_slug}_txt_{item_idx}",
                         label_visibility="collapsed",
@@ -1077,190 +1192,238 @@ def _render_revision_export_tab(
 
             extra_item = st.text_input(
                 "Adicionar item extra (opcional)",
-                value="",
-                placeholder="Digite um item complementar do auditor e pressione Enter...",
+                value=draft.get("extra_item", ""),
+                placeholder="Digite um item complementar do auditor...",
                 key=f"{key_base}_{base_slug}_extra",
             ).strip()
             if extra_item:
                 selected_items.append(extra_item)
 
-    live_stats = compute_auditor_assertiveness(default_items, decisions)
-    saved_review = result.get("auditor_review")
+            # Atualiza o rascunho persistente
+            draft["chosen_base"] = chosen_base
+            draft["base_slug"] = base_slug
+            draft["default_items"] = default_items
+            draft["intro_text"] = intro_text
+            draft["decisions"] = decisions
+            draft["extra_item"] = extra_item
+            draft["selected_items"] = selected_items
 
-    with col_out:
-        with st.container(border=True, key=f"card_rev_assert_{key_base}"):
-            saved_badge = (
-                f'<span class="status-chip status-chip-ok">● Registrada ({saved_review["taxa_assertividade"]:.0f}%)</span>'
-                if saved_review and saved_review.get("total", 0) > 0
-                else '<span class="status-chip status-chip-neutral">Não registrada</span>'
-            )
-            st.markdown(
-                f"""
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem;">
-                    <div class="section-eyebrow" style="margin-bottom:0;">Avaliação do Auditor</div>
-                    {saved_badge}
-                </div>
-                <div class="assert-summary">
-                    <span class="assert-score">{live_stats['taxa_assertividade']:.0f}%</span>
-                    <span class="assert-sub">{live_stats['aprovados']} de {live_stats['total']} itens aprovados</span>
-                </div>
-                <div class="assert-breakdown">
-                    <strong>{live_stats['aprovados_sem_edicao']}</strong> sem edição ({live_stats['taxa_sem_edicao']:.0f}%)
-                    &nbsp;·&nbsp;
-                    <strong>{live_stats['aprovados_com_edicao']}</strong> com ajuste
-                    &nbsp;·&nbsp;
-                    <strong>{live_stats['descartados']}</strong> descartado(s)
-                </div>
-                """,
-                unsafe_allow_html=True,
-            )
+            st.markdown("<div style='height:0.35rem'></div>", unsafe_allow_html=True)
+            st.caption(f"{len(selected_items)} item(ns) selecionado(s) para a versão final.")
             if st.button(
-                "Registrar avaliação",
-                icon=":material/fact_check:",
-                width="stretch",
+                "Confirmar revisão e avançar para Avaliação",
+                icon=":material/arrow_forward:",
                 type="primary",
-                key=f"{key_base}_register_review",
-                disabled=live_stats["total"] == 0,
+                width="stretch",
+                key=f"{key_base}_step1_next",
+                disabled=not selected_items,
             ):
-                result["auditor_review"] = {
-                    **live_stats,
-                    "base": chosen_base,
-                    "revisado_em": datetime.now().strftime("%d/%m/%Y %H:%M"),
-                    "itens_finais": list(selected_items),
-                }
-                saved_path = _save_current_results_to_disk(
-                    st.session_state.get("results", [result]),
-                    source_name,
-                )
-                st.session_state["pending_toast"] = (
-                    f"Avaliação registrada e salva ({live_stats['taxa_assertividade']:.0f}% · {saved_path.name}).",
-                    ":material/fact_check:",
-                )
+                st.session_state[step_key] = 2
                 st.rerun()
 
-        st.markdown("<div style='height:0.5rem'></div>", unsafe_allow_html=True)
+    # ── ETAPA 2: Avaliação do Auditor + Avaliação Independente (IA Juiz) ─
+    elif current_step == 2:
+        live_stats = compute_auditor_assertiveness(draft["default_items"], draft["decisions"])
+        saved_review = result.get("auditor_review")
 
-        # --- Card 2: Avaliação Independente (IA Juiz) ---
-        with st.container(border=True, key=f"card_rev_judge_{key_base}"):
-            judge_data = result.get("ai_judge")
-            gen_model = result.get("model", "")
-            preferred_judges = [m for m in ("gemini-2.5-pro", "gemini-2.5-flash", "gemini-3.6-flash") if m != gen_model]
-            judge_options = list(dict.fromkeys(preferred_judges + SUGGESTED_MODELS))
-            default_judge = judge_data.get("judge_model") if judge_data else judge_options[0]
-            default_judge_idx = judge_options.index(default_judge) if default_judge in judge_options else 0
+        col_aud, col_judge = st.columns(2, gap="medium", vertical_alignment="top")
 
-            judge_badge = (
-                f'<span class="status-chip status-chip-ok">● {html.escape(judge_data.get("judge_model", "IA"))}</span>'
-                if judge_data and judge_data.get("nota_geral") is not None
-                else '<span class="status-chip status-chip-neutral">Sob demanda</span>'
-            )
-            st.markdown(
-                f'<div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.35rem;">'
-                f'<div class="section-eyebrow" style="margin-bottom:0;">Avaliação Independente (IA Juiz)</div>'
-                f'{judge_badge}'
-                f'</div>',
-                unsafe_allow_html=True,
-            )
-
-            if judge_data and judge_data.get("nota_geral") is not None:
-                c_esp = judge_data.get("especificidade", {})
-                c_ade = judge_data.get("aderencia_objetivo", {})
-                c_fun = judge_data.get("fundamentacao", {})
-                c_cla = judge_data.get("clareza", {})
+        with col_aud:
+            with st.container(border=True, key=f"card_rev_assert_{key_base}"):
+                saved_badge = (
+                    f'<span class="status-chip status-chip-ok">● Registrada ({saved_review["taxa_assertividade"]:.0f}%)</span>'
+                    if saved_review and saved_review.get("total", 0) > 0
+                    else '<span class="status-chip status-chip-neutral">Pendente</span>'
+                )
                 st.markdown(
-                    f'<div class="assert-summary">'
-                    f'<span class="assert-score">{judge_data["nota_geral"]}%</span>'
-                    f'<span class="assert-sub">Avaliado em {html.escape(judge_data.get("evaluated_at", ""))} ({judge_data.get("duration_seconds", 0):.1f}s)</span>'
-                    f'</div>'
-                    f'<div class="assert-breakdown">'
-                    f'Especificidade <strong>{c_esp.get("nota", 0)}%</strong> · '
-                    f'Aderência <strong>{c_ade.get("nota", 0)}%</strong> · '
-                    f'Fundamentação <strong>{c_fun.get("nota", 0)}%</strong> · '
-                    f'Clareza <strong>{c_cla.get("nota", 0)}%</strong>'
+                    f"""
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem;">
+                        <div class="section-eyebrow" style="margin-bottom:0;">Avaliação do Auditor</div>
+                        {saved_badge}
+                    </div>
+                    <div class="assert-summary">
+                        <span class="assert-score">{live_stats['taxa_assertividade']:.0f}%</span>
+                        <span class="assert-sub">{live_stats['aprovados']} de {live_stats['total']} itens aprovados</span>
+                    </div>
+                    <div class="assert-breakdown">
+                        <strong>{live_stats['aprovados_sem_edicao']}</strong> sem edição ({live_stats['taxa_sem_edicao']:.0f}%)
+                        &nbsp;·&nbsp;
+                        <strong>{live_stats['aprovados_com_edicao']}</strong> com ajuste
+                        &nbsp;·&nbsp;
+                        <strong>{live_stats['descartados']}</strong> descartado(s)
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+                if st.button(
+                    "Atualizar avaliação" if saved_review else "Registrar avaliação",
+                    icon=":material/fact_check:",
+                    width="stretch",
+                    type="secondary",
+                    key=f"{key_base}_register_review",
+                    disabled=live_stats["total"] == 0,
+                ):
+                    stats, saved_path = _register_auditor_review(draft)
+                    st.session_state["pending_toast"] = (
+                        f"Avaliação registrada ({stats['taxa_assertividade']:.0f}% · {saved_path.name}).",
+                        ":material/fact_check:",
+                    )
+                    st.rerun()
+
+        with col_judge:
+            with st.container(border=True, key=f"card_rev_judge_{key_base}"):
+                judge_data = result.get("ai_judge")
+                gen_model = result.get("model", "")
+                preferred_judges = [m for m in ("gemini-2.5-pro", "gemini-2.5-flash", "gemini-3.6-flash") if m != gen_model]
+                judge_options = list(dict.fromkeys(preferred_judges + SUGGESTED_MODELS))
+                default_judge = judge_data.get("judge_model") if judge_data else judge_options[0]
+                default_judge_idx = judge_options.index(default_judge) if default_judge in judge_options else 0
+
+                judge_badge = (
+                    f'<span class="status-chip status-chip-ok">● {html.escape(judge_data.get("judge_model", "IA"))}</span>'
+                    if judge_data and judge_data.get("nota_geral") is not None
+                    else '<span class="status-chip status-chip-neutral">Opcional</span>'
+                )
+                st.markdown(
+                    f'<div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.35rem;">'
+                    f'<div class="section-eyebrow" style="margin-bottom:0;">Avaliação Independente (IA Juiz)</div>'
+                    f'{judge_badge}'
                     f'</div>',
                     unsafe_allow_html=True,
                 )
-                if judge_data.get("parecer_geral"):
-                    st.write(judge_data["parecer_geral"])
 
-                with st.expander("Ver detalhamento dos critérios", expanded=False):
-                    for label_c, crit in (
-                        ("Especificidade ao objeto", c_esp),
-                        ("Aderência ao objetivo", c_ade),
-                        ("Fundamentação e evidências", c_fun),
-                        ("Clareza e redação", c_cla),
-                    ):
-                        nota_c = int(crit.get("nota", 0))
-                        st.progress(min(max(nota_c, 0), 100) / 100, text=f"{label_c}: {nota_c}%")
-                        if crit.get("justificativa"):
-                            st.caption(crit["justificativa"])
+                if judge_data and judge_data.get("nota_geral") is not None:
+                    c_esp = judge_data.get("especificidade", {})
+                    c_ade = judge_data.get("aderencia_objetivo", {})
+                    c_fun = judge_data.get("fundamentacao", {})
+                    c_cla = judge_data.get("clareza", {})
+                    st.markdown(
+                        f'<div class="assert-summary">'
+                        f'<span class="assert-score">{judge_data["nota_geral"]}%</span>'
+                        f'<span class="assert-sub">Avaliado em {html.escape(judge_data.get("evaluated_at", ""))} ({judge_data.get("duration_seconds", 0):.1f}s)</span>'
+                        f'</div>'
+                        f'<div class="assert-breakdown">'
+                        f'Especificidade <strong>{c_esp.get("nota", 0)}%</strong> · '
+                        f'Aderência <strong>{c_ade.get("nota", 0)}%</strong> · '
+                        f'Fundamentação <strong>{c_fun.get("nota", 0)}%</strong> · '
+                        f'Clareza <strong>{c_cla.get("nota", 0)}%</strong>'
+                        f'</div>',
+                        unsafe_allow_html=True,
+                    )
+                    if judge_data.get("parecer_geral"):
+                        st.write(judge_data["parecer_geral"])
 
-                    if judge_data.get("pontos_fortes"):
-                        st.markdown("**Pontos fortes**")
-                        for pf in judge_data["pontos_fortes"]:
-                            st.markdown(f"- {pf}")
-                    if judge_data.get("pontos_melhoria"):
-                        st.markdown("**Pontos de melhoria**")
-                        for pm in judge_data["pontos_melhoria"]:
-                            st.markdown(f"- {pm}")
-            else:
-                st.caption(
-                    "Acione um modelo avaliador separado para dar uma nota de 0 a 100% em "
-                    "especificidade, aderência ao objetivo, fundamentação e clareza (1 chamada extra à API)."
-                )
+                    with st.expander("Ver detalhamento dos critérios", expanded=False):
+                        for label_c, crit in (
+                            ("Especificidade ao objeto", c_esp),
+                            ("Aderência ao objetivo", c_ade),
+                            ("Fundamentação e evidências", c_fun),
+                            ("Clareza e redação", c_cla),
+                        ):
+                            nota_c = int(crit.get("nota", 0))
+                            st.progress(min(max(nota_c, 0), 100) / 100, text=f"{label_c}: {nota_c}%")
+                            if crit.get("justificativa"):
+                                st.caption(crit["justificativa"])
 
-            api_key_now = st.session_state.get("api_key", "").strip()
-            j_col_sel, j_col_btn = st.columns([1.15, 1], vertical_alignment="bottom")
-            with j_col_sel:
-                selected_judge = st.selectbox(
-                    "Modelo avaliador",
-                    options=judge_options,
-                    index=default_judge_idx,
-                    key=f"{key_base}_judge_model",
-                )
-            with j_col_btn:
-                btn_judge_label = "Reavaliar com IA" if judge_data else "Iniciar avaliação com IA"
-                run_judge_clicked = st.button(
-                    btn_judge_label,
-                    icon=":material/psychology:",
-                    width="stretch",
-                    type="primary",
-                    key=f"{key_base}_run_judge",
-                    disabled=not api_key_now,
-                )
+                        if judge_data.get("pontos_fortes"):
+                            st.markdown("**Pontos fortes**")
+                            for pf in judge_data["pontos_fortes"]:
+                                st.markdown(f"- {pf}")
+                        if judge_data.get("pontos_melhoria"):
+                            st.markdown("**Pontos de melhoria**")
+                            for pm in judge_data["pontos_melhoria"]:
+                                st.markdown(f"- {pm}")
+                else:
+                    st.caption(
+                        "Opcional: acione outro modelo para dar uma segunda opinião técnica de 0 a 100% "
+                        "(1 chamada extra à API)."
+                    )
 
-            if not api_key_now:
-                st.caption("Configure sua chave Gemini em **Configurações** para habilitar a avaliação com IA.")
+                api_key_now = st.session_state.get("api_key", "").strip()
+                j_col_sel, j_col_btn = st.columns([1.15, 1], vertical_alignment="bottom")
+                with j_col_sel:
+                    selected_judge = st.selectbox(
+                        "Modelo avaliador",
+                        options=judge_options,
+                        index=default_judge_idx,
+                        key=f"{key_base}_judge_model",
+                    )
+                with j_col_btn:
+                    btn_judge_label = "Reavaliar com IA" if judge_data else "Avaliar com IA"
+                    run_judge_clicked = st.button(
+                        btn_judge_label,
+                        icon=":material/psychology:",
+                        width="stretch",
+                        type="secondary",
+                        key=f"{key_base}_run_judge",
+                        disabled=not api_key_now,
+                    )
 
-            if run_judge_clicked and api_key_now:
-                with st.spinner(f"Agente avaliador ({selected_judge}) revisando o experimento..."):
-                    try:
-                        judge_res = run_judge_evaluation(
-                            result_data=data,
-                            api_key=api_key_now,
-                            judge_model=selected_judge,
-                            evidence_check=result.get("evidence_check"),
-                        )
-                        result["ai_judge"] = judge_res
-                        saved_path = _save_current_results_to_disk(
-                            st.session_state.get("results", [result]),
-                            source_name,
-                        )
-                        st.session_state["pending_toast"] = (
-                            f"Avaliação com IA salva ({selected_judge}: {judge_res['nota_geral']}% · {saved_path.name}).",
-                            ":material/psychology:",
-                        )
-                        st.rerun()
-                    except Exception as exc:
-                        st.error(f"Falha na avaliação com IA ({selected_judge}): {exc}")
+                if not api_key_now:
+                    st.caption("Configure sua chave Gemini em **Configurações** para habilitar a avaliação com IA.")
+
+                if run_judge_clicked and api_key_now:
+                    with st.spinner(f"Agente avaliador ({selected_judge}) revisando o experimento..."):
+                        try:
+                            judge_res = run_judge_evaluation(
+                                result_data=data,
+                                api_key=api_key_now,
+                                judge_model=selected_judge,
+                                evidence_check=result.get("evidence_check"),
+                                input_mode=result.get("input_mode", "document"),
+                            )
+                            result["ai_judge"] = judge_res
+                            saved_path = _save_current_results_to_disk(
+                                st.session_state.get("results", [result]),
+                                source_name,
+                            )
+                            st.session_state["pending_toast"] = (
+                                f"Avaliação com IA salva ({selected_judge}: {judge_res['nota_geral']}% · {saved_path.name}).",
+                                ":material/psychology:",
+                            )
+                            st.rerun()
+                        except Exception as exc:
+                            st.error(f"Falha na avaliação com IA ({selected_judge}): {exc}")
 
         st.markdown("<div style='height:0.5rem'></div>", unsafe_allow_html=True)
+        nav_back, nav_next = st.columns([1, 2], gap="medium")
+        with nav_back:
+            if st.button(
+                "Voltar para revisão",
+                icon=":material/arrow_back:",
+                type="secondary",
+                width="stretch",
+                key=f"{key_base}_step2_back",
+            ):
+                st.session_state[step_key] = 1
+                st.rerun()
+        with nav_next:
+            next_label = (
+                "Avançar para Exportação"
+                if saved_review
+                else "Registrar avaliação e ir para Exportação"
+            )
+            if st.button(
+                next_label,
+                icon=":material/arrow_forward:",
+                type="primary",
+                width="stretch",
+                key=f"{key_base}_step2_next",
+            ):
+                if live_stats["total"] > 0 and not saved_review:
+                    _register_auditor_review(draft)
+                st.session_state[step_key] = 3
+                st.rerun()
+
+    # ── ETAPA 3: Entrega, Prévia & Exportação ───────────────────────────
+    else:
+        intro_text = draft.get("intro_text", "")
+        selected_items = draft.get("selected_items", [])
 
         with st.container(border=True, key=f"card_rev_export_{key_base}"):
             st.markdown(
                 """
-                <div class="section-eyebrow">Entrega</div>
-                <div class="section-heading">Prévia & Exportação</div>
+                <div class="section-heading" style="margin-bottom:0.5rem;">Prévia & Exportação</div>
                 """,
                 unsafe_allow_html=True,
             )
@@ -1325,49 +1488,51 @@ def _render_revision_export_tab(
                     width="stretch",
                 )
 
+        st.markdown("<div style='height:0.5rem'></div>", unsafe_allow_html=True)
+        nav3_back, nav3_edit = st.columns(2, gap="medium")
+        with nav3_back:
+            if st.button(
+                "Voltar para Avaliação",
+                icon=":material/arrow_back:",
+                type="secondary",
+                width="stretch",
+                key=f"{key_base}_step3_back",
+            ):
+                st.session_state[step_key] = 2
+                st.rerun()
+        with nav3_edit:
+            if st.button(
+                "Editar itens novamente",
+                icon=":material/edit:",
+                type="secondary",
+                width="stretch",
+                key=f"{key_base}_step3_edit",
+            ):
+                st.session_state[step_key] = 1
+                st.rerun()
 
-def _render_experiment_tab(result: dict, source_name: str, exp_idx: int, run_id: int) -> None:
+
+def _render_experiment_tab(
+    result: dict,
+    source_name: str,
+    exp_idx: int,
+    run_id: int,
+    total_models: int = 1,
+) -> None:
     params = result.get("parameters") or {}
     params_str = " · ".join(f"{k}={v}" for k, v in params.items()) or "padrão"
-
-    saved_review = result.get("auditor_review")
-    review_chip = (
-        f'<span class="status-chip status-chip-info">Auditor: {saved_review["taxa_assertividade"]:.0f}% ({saved_review["aprovados"]}/{saved_review["total"]})</span>'
-        if saved_review and saved_review.get("total", 0) > 0
-        else ""
-    )
-    saved_judge = result.get("ai_judge")
-    judge_chip = (
-        f'<span class="status-chip status-chip-neutral">IA Juiz: {saved_judge["nota_geral"]}%</span>'
-        if saved_judge and saved_judge.get("nota_geral") is not None
-        else ""
-    )
-    status_cls = "status-chip-danger" if result.get("error") else "status-chip-ok"
-    status_txt = "✕ Falha na execução" if result.get("error") else f"✓ Concluído em {result.get('duration_seconds', 0):.1f}s"
-    status_chip = f'<span class="status-chip {status_cls}">{status_txt}</span>'
-
-    st.markdown(
-        f'<div class="exp-header">'
-        f'<div>'
-        f'<div class="exp-title">{html.escape(result["experiment"])}</div>'
-        f'<div class="exp-meta">Modelo <code>{html.escape(result.get("model", ""))}</code> · Parâmetros: <code>{html.escape(params_str)}</code></div>'
-        f'</div>'
-        f'<div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">{review_chip}{judge_chip}{status_chip}</div>'
-        f'</div>',
-        unsafe_allow_html=True,
-    )
+    model_name = result.get("model", "Modelo")
 
     if result.get("error"):
         err_text = str(result["error"])
         exec_time = result.get("executed_at")
         attempts = result.get("attempts", 1)
-        meta_parts = []
+        meta_parts = [f"Modelo: {model_name}"]
         if exec_time:
             meta_parts.append(f"Executado às {exec_time}")
         if attempts > 1:
             meta_parts.append(f"{attempts} tentativas realizadas")
-        if meta_parts:
-            st.caption(" · ".join(meta_parts))
+        st.caption(" · ".join(meta_parts))
 
         if "503" in err_text or "UNAVAILABLE" in err_text:
             st.warning(
@@ -1381,154 +1546,184 @@ def _render_experiment_tab(result: dict, source_name: str, exp_idx: int, run_id:
     data = result["data"]
     generated = data["resultado_esperado_gerado"]
     items = generated.get("itens", [])
-    ev_check = result.get("evidence_check") or {}
-    ev_total = ev_check.get("total", 0)
-    ev_ver = ev_check.get("verificadas", 0)
-    ev_pct = f"{(ev_ver / ev_total * 100):.0f}%" if ev_total else "—"
 
     diag_list = data.get("diagnostico_secoes", [])
     sec_present = sum(1 for s in diag_list if s.get("status") == "presente")
     sec_total = len(diag_list)
-
-    k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Itens Gerados", len(items))
-    k2.metric("Evidências Verificadas", ev_pct, delta=f"{ev_ver}/{ev_total} trechos" if ev_total else None, delta_color="off")
-    k3.metric("Seções Completas", f"{sec_present}/{sec_total}" if sec_total else "—")
-    k4.metric("Tempo de Execução", f"{result.get('duration_seconds', 0):.1f}s")
-
-    st.markdown("<div style='height:0.5rem'></div>", unsafe_allow_html=True)
+    is_direct_mode = result.get("input_mode") == "direct" or (not diag_list)
+    has_comparison = bool(data.get("comparacao") or data.get("resultado_esperado_original"))
 
     diag_label = f"Diagnóstico ({sec_present}/{sec_total})" if sec_total else "Diagnóstico"
-    tab_results, tab_diag, tab_compare, tab_export, tab_json = st.tabs(
-        [
-            "Resultados Esperados",
-            diag_label,
-            "Comparação × Original",
-            "Revisão & Exportação",
-            "JSON",
-        ]
+    show_diag_tab = bool(sec_total) or not is_direct_mode
+    show_compare_tab = has_comparison or not is_direct_mode
+
+    issues = data.get("inconsistencias") or []
+    notes = data.get("observacoes") or []
+    obs_count = len(issues) + len(notes)
+    obs_label = f"Observações ({obs_count})" if obs_count else "Observações"
+
+    tab_labels = ["Resultados Esperados", "Revisão & Exportação"]
+    if show_diag_tab:
+        tab_labels.append(diag_label)
+    if show_compare_tab:
+        tab_labels.append("Comparação × Original")
+    tab_labels.extend([obs_label, "JSON"])
+
+    subtab_key = f"exp_subtabs_{run_id}_{exp_idx}"
+    if subtab_key in st.session_state and st.session_state[subtab_key] not in tab_labels:
+        st.session_state[subtab_key] = "Resultados Esperados"
+
+    def _go_to_review_export() -> None:
+        st.session_state[subtab_key] = "Revisão & Exportação"
+        st.session_state[f"rev_{run_id}_{exp_idx}_wizard_step"] = 1
+
+    tabs_map = dict(
+        zip(
+            tab_labels,
+            st.tabs(tab_labels, key=subtab_key, on_change="rerun"),
+        )
     )
+    tab_results = tabs_map["Resultados Esperados"]
+    tab_export = tabs_map["Revisão & Exportação"]
+    tab_diag = tabs_map.get(diag_label)
+    tab_compare = tabs_map.get("Comparação × Original")
+    tab_obs = tabs_map[obs_label]
+    tab_json = tabs_map["JSON"]
 
     with tab_results:
-        render_context_cards(data.get("objeto_da_auditoria", ""), data.get("objetivo", ""))
+        intro = generated.get("introducao", "")
+        if intro:
+            st.markdown(f'<div class="results-lead">{html.escape(intro)}</div>', unsafe_allow_html=True)
 
-        col_items, col_notes = st.columns(2, gap="medium", vertical_alignment="top")
-        with col_items:
-            st.markdown("##### Resultados Esperados Gerados")
-            intro = generated.get("introducao", "")
-            if intro:
-                st.markdown(f'<div class="intro-callout">{html.escape(intro)}</div>', unsafe_allow_html=True)
+        col_left, col_right = st.columns(2, gap="medium", vertical_alignment="top")
+        for idx_item, item in enumerate(items, start=1):
+            evidences = item.get("evidencias", [])
+            total_item_ev = len(evidences)
+            verified_item_ev = sum(1 for ev in evidences if ev.get("verificada"))
+            target_col = col_left if idx_item % 2 == 1 else col_right
 
-            for idx_item, item in enumerate(items, start=1):
-                evidences = item.get("evidencias", [])
-                total_item_ev = len(evidences)
-                verified_item_ev = sum(1 for ev in evidences if ev.get("verificada"))
-
+            with target_col:
                 with st.container(border=True, key=f"card_res_item_{run_id}_{exp_idx}_{idx_item}"):
-                    st.markdown(f"**{idx_item}. {item['texto']}**")
-
-                    meta_col1, meta_col2 = st.columns([1.2, 1], vertical_alignment="center")
-                    with meta_col1:
-                        if total_item_ev == 0:
-                            st.badge("Sem evidências citadas", icon=":material/warning:", color="orange")
-                        elif verified_item_ev == total_item_ev:
-                            st.badge(
-                                f"{verified_item_ev}/{total_item_ev} evidências verificadas",
-                                icon=":material/check_circle:",
-                                color="green",
-                            )
-                        elif verified_item_ev > 0:
-                            st.badge(
-                                f"{verified_item_ev}/{total_item_ev} verificadas ({total_item_ev - verified_item_ev} não encontrada)",
-                                icon=":material/warning:",
-                                color="orange",
-                            )
-                        else:
-                            st.badge(
-                                f"0/{total_item_ev} verificadas — conferir",
-                                icon=":material/error:",
-                                color="red",
-                            )
-
-                    with meta_col2:
-                        with st.popover("Ver fundamentação", width="stretch"):
-                            st.markdown("**Fundamentação**")
-                            st.write(item.get("fundamentacao", ""))
-                            if evidences:
-                                st.markdown("**Evidências literais no documento**")
-                                for ev in evidences:
-                                    mark = (
-                                        ":material/check_circle: verificada no texto"
-                                        if ev.get("verificada")
-                                        else ":material/warning: trecho não localizado literalmente"
-                                    )
-                                    st.markdown(f"> {ev.get('trecho', '')}  \n_{ev.get('local', '')}_ — {mark}")
-
-        with col_notes:
-            with st.container(border=True, key=f"card_inc_{run_id}_{exp_idx}"):
-                st.markdown("##### Possíveis Inconsistências")
-                issues = data.get("inconsistencias") or []
-                if issues:
-                    for issue in issues:
-                        st.warning(issue)
-                else:
-                    st.caption("Nenhuma inconsistência explicitamente apontada pelo modelo.")
-
-            st.markdown("<div style='height:0.5rem'></div>", unsafe_allow_html=True)
-
-            with st.container(border=True, key=f"card_obs_{run_id}_{exp_idx}"):
-                st.markdown("##### Observações para Validação Humana")
-                notes = data.get("observacoes") or []
-                if notes:
-                    for note in notes:
-                        st.info(note)
-                else:
-                    st.caption("Nenhuma observação adicional registrada pelo modelo.")
-
-    with tab_diag:
-        if sec_total:
-            ratio = sec_present / sec_total
-            st.progress(ratio, text=f"Completude plena: {sec_present} de {sec_total} seções ({ratio * 100:.0f}%)")
-
-        status_filter = st.pills(
-            "Filtrar por status",
-            options=list(_STATUS_FILTER_MAP.keys()),
-            default="Todas",
-            key=f"diag_filter_{run_id}_{exp_idx}",
-            label_visibility="collapsed",
-        )
-        status_filter = status_filter or "Todas"
-        target_status = _STATUS_FILTER_MAP[status_filter]
-
-        filtered_diag = [
-            sec for sec in diag_list
-            if target_status is None or sec.get("status") == target_status
-        ]
-        if not filtered_diag:
-            st.caption("Nenhuma seção encontrada para este filtro.")
-        else:
-            d_left, d_right = st.columns(2, gap="medium")
-            for idx_sec, sec in enumerate(filtered_diag):
-                target_col = d_left if idx_sec % 2 == 0 else d_right
-                with target_col:
-                    render_diagnostic_row(
-                        secao=sec.get("secao", ""),
-                        status=sec.get("status", ""),
-                        observacao=sec.get("observacao", ""),
+                    st.markdown(
+                        f'<div class="result-card-body">'
+                        f'<span class="result-card-num">{idx_item:02d}</span>'
+                        f'<p class="result-card-text">{html.escape(item["texto"])}</p>'
+                        f'</div>',
+                        unsafe_allow_html=True,
                     )
 
-    with tab_compare:
-        _render_comparison_section(
-            comparison=data.get("comparacao"),
-            original=data.get("resultado_esperado_original"),
-            key_prefix=f"{run_id}_{exp_idx}",
+                    with st.popover(
+                        "Ver fundamentação",
+                        type="tertiary",
+                        icon=":material/info:",
+                        width="content",
+                    ):
+                        st.markdown("**Fundamentação**")
+                        st.write(item.get("fundamentacao", ""))
+                        if total_item_ev == 0:
+                            st.caption("Sem evidências literais citadas.")
+                        else:
+                            st.caption(f"Evidências verificadas no texto: {verified_item_ev}/{total_item_ev}")
+                            for ev in evidences:
+                                mark = (
+                                    ":material/check_circle: verificada"
+                                    if ev.get("verificada")
+                                    else ":material/warning: não localizada literalmente"
+                                )
+                                st.markdown(f"> {ev.get('trecho', '')}  \n_{ev.get('local', '')}_ — {mark}")
+
+        st.markdown(
+            """
+            <div class="cta-next-box">
+                <div class="cta-next-eyebrow">Próximo passo</div>
+                <div class="cta-next-title">Revisar, avaliar e exportar estes resultados</div>
+                <div class="cta-next-desc">Selecione quais itens manter, faça ajustes de redação, registre sua avaliação e baixe o documento final.</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
         )
+        st.button(
+            "Ir para Revisão e Exportação",
+            icon=":material/arrow_forward:",
+            type="primary",
+            width="stretch",
+            key=f"btn_goto_review_{run_id}_{exp_idx}",
+            on_click=_go_to_review_export,
+        )
+
+        st.markdown("<div style='height:0.35rem'></div>", unsafe_allow_html=True)
+        with st.expander("Ver objeto e objetivo analisados", expanded=False):
+            render_context_cards(data.get("objeto_da_auditoria", ""), data.get("objetivo", ""))
+
+    if tab_diag is not None:
+        with tab_diag:
+            if sec_total:
+                ratio = sec_present / sec_total
+                st.progress(ratio, text=f"Completude plena: {sec_present} de {sec_total} seções ({ratio * 100:.0f}%)")
+
+            status_filter = st.pills(
+                "Filtrar por status",
+                options=list(_STATUS_FILTER_MAP.keys()),
+                default="Todas",
+                key=f"diag_filter_{run_id}_{exp_idx}",
+                label_visibility="collapsed",
+            )
+            status_filter = status_filter or "Todas"
+            target_status = _STATUS_FILTER_MAP[status_filter]
+
+            filtered_diag = [
+                sec for sec in diag_list
+                if target_status is None or sec.get("status") == target_status
+            ]
+            if not filtered_diag:
+                st.caption("Nenhuma seção encontrada para este filtro.")
+            else:
+                d_left, d_right = st.columns(2, gap="medium")
+                for idx_sec, sec in enumerate(filtered_diag):
+                    target_col = d_left if idx_sec % 2 == 0 else d_right
+                    with target_col:
+                        render_diagnostic_row(
+                            secao=sec.get("secao", ""),
+                            status=sec.get("status", ""),
+                            observacao=sec.get("observacao", ""),
+                        )
+
+    if tab_compare is not None:
+        with tab_compare:
+            _render_comparison_section(
+                comparison=data.get("comparacao"),
+                original=data.get("resultado_esperado_original"),
+                key_prefix=f"{run_id}_{exp_idx}",
+            )
 
     with tab_export:
         _render_revision_export_tab(result=result, source_name=source_name, exp_idx=exp_idx, run_id=run_id)
 
     with tab_json:
         st.json(data)
+
+    with tab_obs:
+        st.caption(
+            f"Experimento: **{result['experiment']}** · Modelo: `{result.get('model', '')}` · "
+            f"Parâmetros: `{params_str}` · Tempo: {result.get('duration_seconds', 0):.1f}s"
+        )
+        obs_col_left, obs_col_right = st.columns(2, gap="medium", vertical_alignment="top")
+        with obs_col_left:
+            with st.container(border=True, key=f"card_inc_{run_id}_{exp_idx}"):
+                st.markdown("##### Possíveis Inconsistências")
+                if issues:
+                    for issue in issues:
+                        st.warning(issue)
+                else:
+                    st.caption("Nenhuma inconsistência explicitamente apontada pelo modelo.")
+        with obs_col_right:
+            with st.container(border=True, key=f"card_obs_{run_id}_{exp_idx}"):
+                st.markdown("##### Observações para Validação Humana")
+                if notes:
+                    for note in notes:
+                        st.info(note)
+                else:
+                    st.caption("Nenhuma observação adicional registrada pelo modelo.")
 
 
 def _render_results_dashboard(results: list[dict], source_name: str, run_id: int) -> None:
@@ -1543,19 +1738,17 @@ def _render_results_dashboard(results: list[dict], source_name: str, run_id: int
     }
     output_json_str = json.dumps(output_payload, ensure_ascii=False, indent=2)
 
-    hdr_left, hdr_actions = st.columns([1.8, 1.2], gap="large", vertical_alignment="bottom")
+    hdr_left, hdr_actions = st.columns([1.45, 1.15], gap="medium", vertical_alignment="bottom")
     with hdr_left:
         st.markdown(
-            f"""
+            """
             <div class="section-eyebrow">Painel Analítico</div>
-            <div class="section-heading">
-                Resultados da Análise — {html.escape(source_name or "Documento")}
-            </div>
+            <div class="section-heading">Resultados da Análise</div>
             """,
             unsafe_allow_html=True,
         )
     with hdr_actions:
-        act_new, act_save, act_dl = st.columns(3, gap="small")
+        act_new, act_more = st.columns([1.35, 1], gap="small")
         with act_new:
             if st.button("Nova análise", icon=":material/add:", width="stretch", type="secondary"):
                 st.session_state.pop("results", None)
@@ -1566,35 +1759,49 @@ def _render_results_dashboard(results: list[dict], source_name: str, run_id: int
                     st.session_state.pop("analysis_job", None)
                 st.session_state["show_input_panel"] = True
                 st.rerun()
-        with act_save:
-            if st.button("Salvar", icon=":material/save:", width="stretch", type="secondary"):
-                target_path = _save_current_results_to_disk(results, source_name)
-                st.toast(f"Salvo em resultados/{target_path.name}", icon=":material/save:")
-        with act_dl:
-            st.download_button(
-                "Baixar JSON",
-                icon=":material/download:",
-                data=output_json_str,
-                file_name=f"resultados_{_slugify(source_name)}.json",
-                mime="application/json",
-                width="stretch",
-            )
+        with act_more:
+            with st.popover("Opções", icon=":material/more_horiz:", width="stretch"):
+                if st.button("Salvar no histórico", icon=":material/save:", width="stretch", type="secondary"):
+                    target_path = _save_current_results_to_disk(results, source_name)
+                    st.toast(f"Salvo em resultados/{target_path.name}", icon=":material/save:")
+                st.download_button(
+                    "Baixar JSON completo",
+                    icon=":material/download:",
+                    data=output_json_str,
+                    file_name=f"resultados_{_slugify(source_name)}.json",
+                    mime="application/json",
+                    width="stretch",
+                )
 
-    st.markdown("<div style='height:0.4rem'></div>", unsafe_allow_html=True)
+    st.markdown("<div style='height:0.35rem'></div>", unsafe_allow_html=True)
 
-    # Single top-level selector (no nested tabs, no duplicated KPI rows)
-    selector_options = ["Visão Geral"]
+    # Modelos primeiro (abre direto no primeiro modelo com sucesso); Visão Geral por último
+    model_options: list[str] = []
+    seen_labels: dict[str, int] = {}
+    first_ok_option: str | None = None
     for idx, r in enumerate(results, start=1):
         model_short = r.get("model", f"Exp {idx}")
         suffix = " (Erro)" if r.get("error") else ""
-        selector_options.append(f"Exp {idx} · {model_short}{suffix}")
+        base_label = f"{model_short}{suffix}"
+        count = seen_labels.get(base_label, 0) + 1
+        seen_labels[base_label] = count
+        label = f"{base_label} ({count})" if count > 1 else base_label
+        model_options.append(label)
+        if first_ok_option is None and not r.get("error") and r.get("data"):
+            first_ok_option = label
 
-    default_selection = selector_options[1] if len(results) == 1 else selector_options[0]
+    selector_options = model_options + ["Visão Geral"]
+    default_selection = first_ok_option or model_options[0]
+
+    scope_key = f"dashboard_scope_{run_id}"
+    if scope_key in st.session_state and st.session_state[scope_key] not in selector_options:
+        st.session_state[scope_key] = default_selection
+
     selected_view = st.segmented_control(
         "Selecionar visão da análise",
         options=selector_options,
         default=default_selection,
-        key=f"dashboard_scope_{run_id}",
+        key=scope_key,
         label_visibility="collapsed",
     )
     selected_view = selected_view or default_selection
@@ -1626,6 +1833,21 @@ def _render_results_dashboard(results: list[dict], source_name: str, run_id: int
             sec_total_ref = len(ok_results[0]["data"].get("diagnostico_secoes", []))
             avg_present = round(sum(present_counts) / len(present_counts))
 
+        is_direct_overview = (
+            bool(ok_results)
+            and all(r.get("input_mode") == "direct" for r in ok_results)
+            and not sec_total_ref
+        )
+        avg_items = (
+            round(
+                sum(len(r["data"].get("resultado_esperado_gerado", {}).get("itens", [])) for r in ok_results)
+                / len(ok_results),
+                1,
+            )
+            if ok_results
+            else None
+        )
+
         m1, m2, m3, m4 = st.columns(4)
         m1.metric("Experimentos Concluídos", f"{len(ok_results)}/{total_exps}")
         m2.metric(
@@ -1634,13 +1856,93 @@ def _render_results_dashboard(results: list[dict], source_name: str, run_id: int
             delta=best_ev_detail,
             delta_color="off",
         )
-        m3.metric(
-            "Completude Média do Doc.",
-            f"{avg_present}/{sec_total_ref}" if avg_present is not None and sec_total_ref else "—",
-            delta="seções presentes" if sec_total_ref else None,
-            delta_color="off",
-        )
+        if is_direct_overview:
+            m3.metric(
+                "Média de Itens Gerados",
+                f"{avg_items:.1f}" if avg_items is not None else "—",
+                delta="modo direto",
+                delta_color="off",
+            )
+        else:
+            m3.metric(
+                "Completude Média do Doc.",
+                f"{avg_present}/{sec_total_ref}" if avg_present is not None and sec_total_ref else "—",
+                delta="seções presentes" if sec_total_ref else None,
+                delta_color="off",
+            )
         m4.metric("Tempo Total", f"{total_time:.1f}s")
+
+        st.markdown("<div style='height:0.65rem'></div>", unsafe_allow_html=True)
+
+        st.markdown("##### Desempenho por Modelo")
+        for ov_idx, r in enumerate(results, start=1):
+            r_params = r.get("parameters") or {}
+            r_params_str = " · ".join(f"{k}={v}" for k, v in r_params.items()) or "padrão"
+            r_review = r.get("auditor_review")
+            r_review_chip = (
+                f'<span class="status-chip status-chip-info">Auditor: {r_review["taxa_assertividade"]:.0f}% ({r_review["aprovados"]}/{r_review["total"]})</span>'
+                if r_review and r_review.get("total", 0) > 0
+                else ""
+            )
+            r_judge = r.get("ai_judge")
+            r_judge_chip = (
+                f'<span class="status-chip status-chip-neutral">IA Juiz: {r_judge["nota_geral"]}%</span>'
+                if r_judge and r_judge.get("nota_geral") is not None
+                else ""
+            )
+            r_status_cls = "status-chip-danger" if r.get("error") else "status-chip-ok"
+            r_status_txt = (
+                "✕ Falha na execução"
+                if r.get("error")
+                else f"✓ Concluído em {r.get('duration_seconds', 0):.1f}s"
+            )
+            r_status_chip = f'<span class="status-chip {r_status_cls}">{r_status_txt}</span>'
+
+            with st.container(border=True, key=f"card_overview_model_{run_id}_{ov_idx}"):
+                st.markdown(
+                    f'<div class="exp-header">'
+                    f'<div>'
+                    f'<div class="exp-title">{html.escape(r["experiment"])}</div>'
+                    f'<div class="exp-meta">Modelo <code>{html.escape(r.get("model", ""))}</code> · Parâmetros: <code>{html.escape(r_params_str)}</code></div>'
+                    f'</div>'
+                    f'<div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">{r_review_chip}{r_judge_chip}{r_status_chip}</div>'
+                    f'</div>',
+                    unsafe_allow_html=True,
+                )
+                if r.get("error"):
+                    st.error(str(r["error"]))
+                else:
+                    r_data = r.get("data") or {}
+                    r_items = r_data.get("resultado_esperado_gerado", {}).get("itens", [])
+                    r_ev = r.get("evidence_check") or {}
+                    r_ev_total = r_ev.get("total", 0)
+                    r_ev_ver = r_ev.get("verificadas", 0)
+                    r_ev_pct = f"{(r_ev_ver / r_ev_total * 100):.0f}%" if r_ev_total else "—"
+                    r_diag = r_data.get("diagnostico_secoes", [])
+                    r_sec_present = sum(1 for s in r_diag if s.get("status") == "presente")
+                    r_sec_total = len(r_diag)
+
+                    if r_sec_total:
+                        mk1, mk2, mk3, mk4 = st.columns(4)
+                        mk1.metric("Itens Gerados", len(r_items))
+                        mk2.metric(
+                            "Evidências Verificadas",
+                            r_ev_pct,
+                            delta=f"{r_ev_ver}/{r_ev_total} trechos" if r_ev_total else None,
+                            delta_color="off",
+                        )
+                        mk3.metric("Seções Completas", f"{r_sec_present}/{r_sec_total}")
+                        mk4.metric("Tempo de Execução", f"{r.get('duration_seconds', 0):.1f}s")
+                    else:
+                        mk1, mk2, mk3 = st.columns(3)
+                        mk1.metric("Itens Gerados", len(r_items))
+                        mk2.metric(
+                            "Evidências Verificadas",
+                            r_ev_pct,
+                            delta=f"{r_ev_ver}/{r_ev_total} trechos" if r_ev_total else None,
+                            delta_color="off",
+                        )
+                        mk3.metric("Tempo de Execução", f"{r.get('duration_seconds', 0):.1f}s")
 
         st.markdown("<div style='height:0.65rem'></div>", unsafe_allow_html=True)
 
@@ -1660,12 +1962,13 @@ def _render_results_dashboard(results: list[dict], source_name: str, run_id: int
                 "(percentuais baixos indicam risco de alucinação ou paráfrase excessiva)."
             )
     else:
-        exp_idx = selector_options.index(selected_view) - 1
+        exp_idx = model_options.index(selected_view)
         _render_experiment_tab(
             result=results[exp_idx],
             source_name=source_name,
             exp_idx=exp_idx,
             run_id=run_id,
+            total_models=len(results),
         )
 
 
@@ -1675,6 +1978,7 @@ def _start_background_analysis(
     doc_hash: str,
     api_key: str,
     active_experiments: list[dict],
+    input_mode: str = "document",
 ) -> None:
     """Inicia a análise em thread em segundo plano, sobrevivendo à troca de tela."""
     experiments_snapshot = copy.deepcopy(active_experiments)
@@ -1744,6 +2048,7 @@ def _start_background_analysis(
                 document_text=full_text,
                 api_key=api_key,
                 experiments=experiments_snapshot,
+                input_mode=input_mode,
                 on_experiment_start=_on_start,
                 on_experiment_retry=_on_retry,
                 on_experiment_complete=_on_complete,
@@ -1857,11 +2162,11 @@ def _render_analysis_view() -> None:
 
         col_input, col_cfg = st.columns([1.8, 1], gap="large", vertical_alignment="top")
         with col_input:
-            full_text, source_name = _render_document_input()
+            full_text, source_name, input_mode = _render_document_input()
 
             doc_hash = ""
             if source_name and full_text:
-                doc_hash = hashlib.sha256(f"{source_name}:{full_text}".encode("utf-8")).hexdigest()
+                doc_hash = hashlib.sha256(f"{input_mode}:{source_name}:{full_text}".encode("utf-8")).hexdigest()
                 prev_hash = st.session_state.get("active_doc_hash")
                 if prev_hash is not None and prev_hash != doc_hash and not is_running:
                     st.session_state.pop("results", None)
@@ -1902,6 +2207,7 @@ def _render_analysis_view() -> None:
                 doc_hash=doc_hash,
                 api_key=api_key,
                 active_experiments=active_experiments,
+                input_mode=input_mode,
             )
             st.rerun()
 

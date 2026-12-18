@@ -78,6 +78,20 @@ def compute_auditor_assertiveness(original_items: list[str], decisions: list[tup
 
 
 def compare_results(results: list[dict]) -> pd.DataFrame:
+    has_sections = any(
+        bool((r.get("data") or {}).get("diagnostico_secoes"))
+        for r in results
+    )
+    has_comparison = any(
+        bool((r.get("data") or {}).get("comparacao"))
+        for r in results
+    )
+    is_direct_only = (
+        bool(results)
+        and all(r.get("input_mode") == "direct" for r in results)
+        and not has_sections
+    )
+
     rows = []
     for result in results:
         data = result.get("data") or {}
@@ -95,21 +109,27 @@ def compare_results(results: list[dict]) -> pd.DataFrame:
             judge_str = f"{judge['nota_geral']}% ({judge.get('judge_model', 'IA')})"
         else:
             judge_str = "Não avaliado" if data else "—"
-        rows.append({
+
+        row = {
             "Experimento": result["experiment"],
             "Modelo": result.get("model", ""),
             "Parâmetros": ", ".join(f"{k}={v}" for k, v in params.items()) or "—",
-            "Seções presentes": status.count("presente"),
-            "Parciais / só referência": status.count("parcial") + status.count("apenas referência"),
-            "Ausentes": status.count("ausente"),
-            "Itens gerados": len(items),
-            "Evidências verificadas": f"{ev['verificadas']}/{ev['total']}" if ev else "—",
-            "Assertividade (auditor)": assertiveness_str,
-            "Nota IA (juiz)": judge_str,
-            "Melhor no geral": (data.get("comparacao") or {}).get("melhor_no_geral", "sem seção original")
-            if data
-            else "—",
-            "Tempo (s)": round(result.get("duration_seconds", 0), 1),
-            "Status": "Erro" if result.get("error") else "Concluído",
-        })
+        }
+        if not is_direct_only:
+            row["Seções presentes"] = status.count("presente")
+            row["Parciais / só referência"] = status.count("parcial") + status.count("apenas referência")
+            row["Ausentes"] = status.count("ausente")
+        row["Itens gerados"] = len(items)
+        row["Evidências verificadas"] = f"{ev['verificadas']}/{ev['total']}" if ev else "—"
+        row["Assertividade (auditor)"] = assertiveness_str
+        row["Nota IA (juiz)"] = judge_str
+        if not is_direct_only or has_comparison:
+            row["Melhor no geral"] = (
+                (data.get("comparacao") or {}).get("melhor_no_geral", "sem seção original")
+                if data
+                else "—"
+            )
+        row["Tempo (s)"] = round(result.get("duration_seconds", 0), 1)
+        row["Status"] = "Erro" if result.get("error") else "Concluído"
+        rows.append(row)
     return pd.DataFrame(rows)
