@@ -61,15 +61,21 @@ IGNORE: sumário, assinaturas ("Elaborado por", "Revisado por"), datas de
 elaboração, links e referências a apêndices ou fluxogramas não incluídos.
 """.strip()
 
-_FORMATO = """
-Formato do resultado esperado gerado:
-- introducao: "Espera-se, ao final da auditoria:";
-- de 4 a 7 itens, cada um uma frase curta iniciada por verbo no infinitivo;
-- os itens devem ser específicos ao objeto auditado (cite o tema, o processo
-  ou a norma do documento), evitando frases que serviriam para qualquer auditoria.
-""".strip()
+def _format_rules(target_items: int = 5) -> str:
+    n = max(1, int(target_items or 5))
+    return (
+        "Formato do resultado esperado gerado:\n"
+        '- introducao: "Espera-se, ao final da auditoria:";\n'
+        f"- tome como base gerar {n} item(ns), cada um uma frase curta iniciada por verbo no infinitivo "
+        "(se não houver conteúdo pertinente para atingir essa quantidade, gere menos itens sem preencher com generalidades);\n"
+        "- os itens devem ser específicos ao objeto auditado (cite o tema, o processo\n"
+        "  ou a norma do documento), evitando frases que serviriam para qualquer auditoria."
+    )
 
-DIRECT_SYSTEM_INSTRUCTION = """
+
+def _build_direct_system_instruction(target_items: int = 5) -> str:
+    n = max(1, int(target_items or 5))
+    return f"""
 Você é um auditor interno do setor público que apoia o planejamento de auditorias.
 
 Sua tarefa principal é REDIGIR a seção "Resultados Esperados" da auditoria a partir
@@ -80,9 +86,10 @@ Diretrizes importantes:
 - Receber apenas o Objeto e o Objetivo da auditoria é o fluxo esperado e suficiente
   para produzir uma entrega completa. NÃO considere a ausência de outras seções de
   um documento completo como limitação ou entrada insuficiente.
-- Gere sempre de 4 a 7 itens de resultados esperados, desdobrando logicamente o
+- Tome como base gerar {n} item(ns) de resultados esperados, desdobrando logicamente o
   objeto e o objetivo informados em entregas concretas e complementares da auditoria
-  (avaliar, identificar, verificar, propor, contribuir para...).
+  (avaliar, identificar, verificar, propor, contribuir para...). Se não houver conteúdo
+  pertinente para atingir todos os {n} itens, tudo bem gerar menos, evitando generalidades vazias.
 - Não afirme achados, conclusões ou irregularidades, pois a auditoria ainda não foi
   executada.
 - Não invente normas específicas (leis, decretos, portarias), números, valores,
@@ -103,11 +110,14 @@ Diretrizes importantes:
 """.strip()
 
 
-def build_user_prompt(document_text: str) -> str:
+DIRECT_SYSTEM_INSTRUCTION = _build_direct_system_instruction(5)
+
+
+def build_user_prompt(document_text: str, target_items: int = 5) -> str:
     secoes = "\n".join(f"- {s}" for s in SECOES_MODELO)
     partes = [
         _PRIORIDADES,
-        _FORMATO,
+        _format_rules(target_items),
         "Em diagnostico_secoes, informe uma entrada para cada seção do modelo abaixo, "
         'com status "presente", "parcial", "apenas referência" (quando a seção só '
         'aponta para outro papel de trabalho) ou "ausente":\n' + secoes,
@@ -116,23 +126,25 @@ def build_user_prompt(document_text: str) -> str:
     return "\n\n".join(partes)
 
 
-def build_direct_user_prompt(document_text: str) -> str:
+def build_direct_user_prompt(document_text: str, target_items: int = 5) -> str:
+    n = max(1, int(target_items or 5))
     partes = [
-        _FORMATO,
-        "Redija os Resultados Esperados com base nos dados abaixo, desdobrando o objeto "
-        "e o objetivo em 4 a 7 itens específicos e acionáveis para a auditoria.",
+        _format_rules(n),
+        f"Redija os Resultados Esperados com base nos dados abaixo, mirando em {n} item(ns) "
+        "específicos e acionáveis para a auditoria (gere menos apenas se não houver conteúdo "
+        "pertinente sem recorrer a generalidades).",
         f"Dados da auditoria:\n<<<\n{document_text}\n>>>",
     ]
     return "\n\n".join(partes)
 
 
-def get_system_instruction(input_mode: str = "document") -> str:
+def get_system_instruction(input_mode: str = "document", target_items: int = 5) -> str:
     if input_mode == "direct":
-        return DIRECT_SYSTEM_INSTRUCTION
+        return _build_direct_system_instruction(target_items)
     return SYSTEM_INSTRUCTION
 
 
-def build_prompt(document_text: str, input_mode: str = "document") -> str:
+def build_prompt(document_text: str, input_mode: str = "document", target_items: int = 5) -> str:
     if input_mode == "direct":
-        return build_direct_user_prompt(document_text)
-    return build_user_prompt(document_text)
+        return build_direct_user_prompt(document_text, target_items=target_items)
+    return build_user_prompt(document_text, target_items=target_items)

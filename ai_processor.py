@@ -63,6 +63,7 @@ def run_experiments(
     api_key: str,
     experiments: Optional[list[dict]] = None,
     input_mode: str = "document",
+    target_items: int = 5,
     on_experiment_start: Optional[Callable[[int, int, dict], None]] = None,
     on_experiment_retry: Optional[Callable[[int, int, dict, int, int, int], None]] = None,
     on_experiment_complete: Optional[Callable[[int, int, dict], None]] = None,
@@ -79,8 +80,9 @@ def run_experiments(
         raise ValueError("Nenhum experimento ativo foi selecionado.")
 
     client = genai.Client(api_key=clean_key)
-    system_instruction = get_system_instruction(input_mode)
-    contents = build_prompt(document_text, input_mode=input_mode)
+    safe_target = max(1, int(target_items or 5))
+    system_instruction = get_system_instruction(input_mode, target_items=safe_target)
+    contents = build_prompt(document_text, input_mode=input_mode, target_items=safe_target)
     results = []
     total = len(selected_experiments)
     max_attempts = 1 + len(_RETRY_DELAYS_SECONDS)
@@ -99,6 +101,7 @@ def run_experiments(
             "experiment": experiment["name"],
             "model": experiment["model"],
             "input_mode": input_mode,
+            "target_items": safe_target,
             "parameters": params,
             "executed_at": datetime.now().strftime("%H:%M:%S"),
         }
@@ -172,7 +175,7 @@ auditoria, com eventuais informações extras opcionais, sem um documento comple
 
 Avalie de 0 a 100 em quatro critérios:
 1. especificidade: os itens são aderentes ao objeto informado (evitando generalidades vazias) sem inventar normas, números ou sistemas não fornecidos?
-2. aderencia_objetivo: os itens desdobram bem o objeto e o objetivo da auditoria em 4 a 7 entregas concretas, sem afirmar achados antecipados?
+2. aderencia_objetivo: os itens desdobram bem o objeto e o objetivo da auditoria em entregas concretas, sem afirmar achados antecipados?
 3. fundamentacao: a fundamentação conecta logicamente cada item ao objeto, objetivo e eventuais informações extras informadas (não penalize pela ausência de um documento completo)?
 4. clareza: frases curtas, diretas, iniciadas por verbo no infinitivo e adequadas à linguagem de auditoria.
 

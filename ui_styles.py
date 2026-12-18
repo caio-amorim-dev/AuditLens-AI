@@ -678,6 +678,93 @@ div[data-testid="stMetricDelta"] {
     color: var(--text);
     margin: 0;
 }
+
+/* Friendly post-analysis completion screen */
+.completion-banner {
+    background: var(--success-bg);
+    border: 1px solid var(--success-border);
+    border-radius: 12px;
+    padding: 1.25rem 1.4rem;
+    margin-bottom: 1rem;
+}
+.completion-banner-error {
+    background: var(--danger-bg);
+    border: 1px solid var(--danger-border);
+}
+.completion-eyebrow {
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--success-text);
+    margin-bottom: 0.25rem;
+}
+.completion-banner-error .completion-eyebrow {
+    color: var(--danger-text);
+}
+.completion-title {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--text);
+    margin: 0 0 0.25rem 0;
+}
+.completion-sub {
+    font-size: 0.88rem;
+    color: var(--text-secondary);
+    margin: 0;
+}
+
+/* Model section header inside unified results */
+.model-section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin: 0.75rem 0 0.5rem 0;
+    padding-bottom: 0.35rem;
+    border-bottom: 1px solid var(--border);
+}
+.model-section-name {
+    font-size: 0.94rem;
+    font-weight: 700;
+    color: var(--text);
+}
+.model-section-meta {
+    font-size: 0.78rem;
+    color: var(--muted);
+}
+
+/* Floating quick scroll buttons (top / bottom) */
+.quick-scroll-nav {
+    position: fixed;
+    right: 1.4rem;
+    bottom: 1.4rem;
+    z-index: 999;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+.quick-scroll-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    padding: 0.45rem 0.75rem;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    color: var(--text) !important;
+    text-decoration: none !important;
+    font-size: 0.78rem;
+    font-weight: 600;
+    box-shadow: var(--shadow);
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+.quick-scroll-btn:hover {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent) !important;
+}
 """
 
 
